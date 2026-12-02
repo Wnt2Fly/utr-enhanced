@@ -1,0 +1,61 @@
+#!/usr/bin/env python3
+"""Read-only real dashboard browser checks; all screenshots are private."""
+import base64, json, subprocess, sys, hashlib, ssl, urllib.request, struct, zlib, time, os
+from pathlib import Path
+from playwright.sync_api import sync_playwright
+os.umask(0o077)
+OUT=Path(sys.argv[1]).resolve(); OUT.mkdir(parents=True,exist_ok=True)
+URL='https://192.168.29.1:8443'; B='/etc/persistent/utr-enhanced/v05'
+def ssh(s): return subprocess.check_output(['ssh','-o','BatchMode=yes','-T','utr',s],timeout=20)
+cert=ssh(f'cat {B}/utr.crt'); token=ssh(f'cat {B}/auth-token').strip().decode('ascii')
+user,pw=base64.b64decode(token,validate=True).decode().split(':',1)
+ctx=ssl.create_default_context(cadata=cert.decode()); ctx.check_hostname=True
+def get(path):
+    with urllib.request.urlopen(urllib.request.Request(URL+path,headers={'Authorization':'Basic '+token}),context=ctx,timeout=20) as r:return r.read(),dict(r.headers)
+get('/') # authenticated TLS validation before browser access
+pub=subprocess.check_output(['openssl','x509','-pubkey','-noout'],input=cert)
+der=subprocess.check_output(['openssl','pkey','-pubin','-outform','DER'],input=pub)
+pin=base64.b64encode(hashlib.sha256(der).digest()).decode()
+results=[]
+def result(name,ok):
+    results.append({'test':name,'pass':bool(ok)}); print(('PASS ' if ok else 'FAIL ')+name,flush=True)
+PAGES=['Overall Status','Overview','Wireless','Internet','Teleport','Diagnostics','Performance','Travel','System','Administration','Display','Advanced']
+with sync_playwright() as p:
+    browser=p.chromium.launch(args=['--ignore-certificate-errors-spki-list='+pin])
+    for label,w,h in [('desktop',1440,1000),('mobile',390,844)]:
+        context=browser.new_context(viewport={'width':w,'height':h},device_scale_factor=1,http_credentials={'username':user,'password':pw,'origin':URL},accept_downloads=False)
+        page=context.new_page(); errors=[]; failed=[]; blocked=[]
+        def route(r):
+            if r.request.url.startswith(URL+'/') and r.request.method in ('GET','HEAD'):r.continue_()
+            else: blocked.append(1);r.abort()
+        context.route('**/*',route)
+        page.on('pageerror',lambda e:errors.append(1)); page.on('response',lambda r:failed.append(1) if r.status>=500 else None)
+        page.goto(URL+'/',wait_until='domcontentloaded',timeout=30000)
+        page.locator('#nav button').first.wait_for(timeout=15000)
+        for name in PAGES:
+            slug=name.lower().replace(' ','-'); start=len(errors)
+            try:
+                page.locator('#nav button').filter(has_text=name).click(timeout=10000)
+                section=page.locator('[data-page='+json.dumps(name)+']'); section.wait_for(state='visible',timeout=10000)
+                page.wait_for_timeout(2800 if name=='Display' else 800)
+                result(label+' '+name+' navigation',page.locator('#heading').inner_text()==name and page.locator('[data-page]:visible').count()==1)
+                result(label+' '+name+' document width',page.evaluate('document.documentElement.scrollWidth <= innerWidth + 2'))
+                result(label+' '+name+' no JS exception',len(errors)==start)
+                page.screenshot(path=str(OUT/f'{label}-{slug}.png'),full_page=True,timeout=20000)
+            except Exception:result(label+' '+name+' capture/navigation',False)
+        result(label+' no server 5xx',not failed);result(label+' no page exceptions',not errors);result(label+' no blocked external/mutating requests',not blocked)
+        context.close()
+    browser.close()
+# Capture actual current LCD without changing display mode.
+def png_chunk(t,d):return struct.pack('>I',len(d))+t+d+struct.pack('>I',zlib.crc32(t+d)&0xffffffff)
+raw,_=get('/screen40'); result('LCD frame length',len(raw)==64800)
+if len(raw)==64800:
+    rows=[]
+    for y in range(240):
+        row=bytearray([0]);
+        for (v,) in struct.iter_unpack('<H',raw[y*270:(y+1)*270]):row.extend(((v>>11)*255//31,((v>>5)&63)*255//63,(v&31)*255//31))
+        rows.append(row)
+    (OUT/'lcd-current.png').write_bytes(b'\x89PNG\r\n\x1a\n'+png_chunk(b'IHDR',struct.pack('>IIBBBBB',135,240,8,2,0,0,0))+png_chunk(b'IDAT',zlib.compress(b''.join(rows)))+png_chunk(b'IEND',b''))
+(OUT/'browser-report.json').write_text(json.dumps(results,indent=2)+'\n')
+print('SUMMARY PASS=%d FAIL=%d'%(sum(r['pass'] for r in results),sum(not r['pass'] for r in results)))
+sys.exit(any(not r['pass'] for r in results))

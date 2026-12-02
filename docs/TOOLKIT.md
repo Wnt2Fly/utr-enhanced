@@ -1,0 +1,7 @@
+# Development toolkit (7.9 baseline)
+
+Run `tools/utr-dev.sh setup` once on Office WSL. `tools/utr-dev.sh all` runs the existing API tests and a read-only Chromium pass over all 12 pages at desktop and phone widths. Screenshots and reports go outside Git, to `~/utr-test-results` and `D:\utr-test-results`. These are private; inspect/redact before publishing. Browser requests are restricted to same-origin GET/HEAD, so this is not a full functional control test. TLS is checked against the certificate retrieved via the existing trusted SSH connection; Chromium is configured for its public-key pin. No credentials are printed or written to browser storage state.
+
+`tools/utr-dev.sh gallery` temporarily starts each custom LCD layout, captures it and restores stock mode and the previous playlist. Wake the LCD first and restore stock mode before running; do not use the Display Studio concurrently. `tools/utr-dev.sh crash` also intentionally kills the custom renderer and checks native processes resume. These are opt-in tests for the development unit only. Keep SSH open and be prepared to restore stock or reboot if recovery fails. No explicit flash save is performed. `tools/utr-dev.sh display` runs the existing 135-second test.
+
+No automatic release or Git push is performed. Valid password changes, reboot persistence, WAN testing and network mutation still need separate controlled tests. The gallery and browser runner have not been run against physical hardware from this environment. Existing 7.9 installer unchanged.

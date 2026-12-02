@@ -1,52 +1,139 @@
 # UTR Enhanced
 
-An independent local administration and enhancement
-platform for the UniFi Travel Router.
+**A local web dashboard and custom LCD experience for the UniFi Travel Router, running alongside its original firmware.**
 
-Current development version: v0.9
+> [!WARNING]
+> **Developer preview — not a production-ready release.** Version 7.9 passed 43 integration checks on one development router; additional validation is required. Do not install on a router you depend on for travel, work or emergency connectivity. Root SSH and persistent configuration changes are required. Keep a recovery path and a private backup.
+
+![Overall status dashboard, early 4.0 development capture; network identifiers redacted](docs/images/overall-status-v4.png)
+
+*Actual earlier development screenshot, not a 7.9 release screenshot. The layout has since been refined.*
+
+## Why this exists
+
+The UniFi Travel Router is a compact way to take your network and VPN connectivity with you. UTR Enhanced began as an experiment to bring more local visibility and control to that hardware without giving up the native UniFi experience. The goal is an offline-capable, browser-based interface inspired by the convenience of traditional router administration pages, plus a customizable physical LCD.
+
+## What it is — and what it is not
+
+UTR Enhanced is an independent, unofficial software add-on. It runs on the device alongside Ubiquiti's existing firmware and uses its native services where practical. It installs a small native application and HTTPS gateway, supporting scripts and persistent configuration. It does **not** flash a replacement kernel or bootloader. It does write to the router's persistent configuration storage, so it is not a risk-free or read-only modification.
+
+- Not OpenWrt, DD-WRT, a firmware image, a UniFi controller, or a replacement for the UniFi mobile app.
+- Not a Ubiquiti product, endorsement, or supported extension. Compatibility with future firmware is not guaranteed.
+- Not a VPN service. Existing native Teleport, WireGuard and OpenVPN facilities remain responsible for VPN connectivity.
+- Not an attempt to bypass captive portal payment, device limits, access policies or provider terms.
+- Not a finished general-purpose router management platform. Some pages expose diagnostics rather than editable configuration.
+- No external cloud service is required by the local dashboard itself. Native services may still require Internet access.
 
 ## Features
 
-- Persistent hidden SSID configuration
-- Native ARM administration server
-- Authenticated HTTPS dashboard
-- LAN-only administration firewall
-- Live CPU, memory and network monitoring
-- Ethernet GRO optimization
-- Teleport monitoring and controls
-- Wireless client information
-- Connection diagnostics
-- Network performance monitoring
-- Automatic service recovery
-- Persistent configuration storage
-- Installation and rollback scripts
+| Area | Available in the development lineage |
+|---|---|
+| Overall status | Uplink, VPN, wireless clients, traffic, firmware, uptime, CPU and memory |
+| Monitoring | CPU, RAM and bandwidth history; interface counters; radio and routing diagnostics |
+| Wireless | Hidden SSID controls; client list; cached scan and native connection controls |
+| Travel | Uplink connection, captive portal detection controls and browser-session usage estimates |
+| VPN | Native profile discovery, selection and restricted inactive-profile management; Teleport status and recovery controls |
+| Diagnostics | Ping, DNS and interface information; router-originated iperf3 tests against a private server |
+| Display Studio | Real framebuffer mirror; custom screen rotation, ordering, duration and solid color/gradient backgrounds; native display settings |
+| Administration | Local HTTPS authentication, maintenance controls, diagnostic exports and flash save |
+| Installer | SSH-based native ARM build and deployment, preflight checks, private backups, rollback attempt and flash readback |
 
-## Platform
+Feature presence is not proof that every native operation works on every firmware. See the validation section below.
 
-- UniFi Travel Router
-- ARMv7 Cortex-A7
-- Linux 4.4.60
-- Stock Ubiquiti firmware 6.6.118
-- Native musl and OpenSSL libraries
+## Display Studio
 
-## Architecture
+The standard UTR development unit exposes an ST7789 LCD framebuffer: 135 × 240 pixels, 16-bit RGB565, 270 bytes per row (64,800 bytes per frame). Direct reading and temporary custom rendering have been demonstrated on physical hardware. The renderer uses compact graphics and antialiased font assets rather than a large runtime graphics stack.
 
-UTR Enhanced operates alongside the original firmware.
-It does not replace the signed kernel or bootloader.
+![Earlier Display Studio with a real custom LCD mirror](docs/images/display-studio-v4.png)
 
-## Development
+<img src="docs/images/lcd-branding-v4.png" width="135" alt="Actual earlier custom branding screen, cropped from the live framebuffer mirror">
 
-Build environment: Ubuntu 24.04 LTS under WSL2.
+*Historical 4.0 captures. The refined renderer and 7.9 controls are newer; current captures will be added after validation.*
 
-## Security
+Custom screens include network, traffic, system, VPN, clock, branding, route and memory views. Select which screens are shown, their order and the dwell time for each. Pure black is the default custom background; solid colors and gradients are optional.
 
-Never commit device credentials, private keys,
-configuration backups or authentication tokens.
+### What's new in 7.9
 
-## Status
+- Save & Apply for continuous custom rendering, rather than requiring a repeated 120-second preview.
+- Router-side playlist storage; use the explicit flash-save operation to retain the playlist across reboot.
+- Heartbeat-based recovery watchdog and a stock-display restoration control.
+- Local web administrator password rotation; existing Basic authentication remains in use.
+- Separate integration test script with an optional active display test.
 
-Experimental development software.
-UTR-LR compatibility and complete security validation
-remain pending.
+Custom mode is opt-in and runtime-only: reboot starts in stock mode. Native motion/timeout behavior is suspended during custom rendering. Continuous rendering beyond 120 seconds and manual stock restoration passed. Crash-injection watchdog recovery and reboot persistence remain unverified.
 
-Not affiliated with or endorsed by Ubiquiti.
+## Compatibility
+
+| Device / environment | Status |
+|---|---|
+| Standard UniFi Travel Router, BZ.6.6.118 | Development hardware; earlier releases installed and flash-readback verified |
+| 7.9 on the above firmware | 43 integration checks passed; further testing required |
+| Other firmware versions | Not supported by current installer preflight |
+| UTR-LR and other UniFi devices | Untested; do not install |
+| Build host | Ubuntu 24.04 / WSL2, ARM GNU cross-compiler |
+
+The current installer assumes the default LAN address `192.168.29.1`, SSH alias `utr`, a matching configuration partition, and an existing compatible UTR Enhanced installation. It is **an upgrade installer**, not a fresh-stock bootstrap. Do not run the archived version scripts in sequence on a new router as a substitute for a supported installation guide.
+
+## Developer installation (existing compatible installation only)
+
+Prerequisites: local wired/recovery access, already working UTR Enhanced 6.0, passwordless root-equivalent SSH via `utr`, verified host key, the original Git-tracked gateway sources, and a known working backup. The repository must be available to your GitHub account. Use the reviewed release tag when one is published; do not pipe a remote script into a shell.
+
+```bash
+sudo apt update
+sudo apt install git openssh-client build-essential gcc-arm-linux-gnueabihf binutils-arm-linux-gnueabihf libc6-dev-armhf-cross python3 curl gzip openssl
+```
+
+Clone the project into `~/utr-enhanced` using your authorized Git credentials. Set up an SSH alias with `HostName 192.168.29.1`, `User ui`, and a dedicated key; verify the actual router host key locally. Older firmware may require legacy RSA compatibility scoped to this alias only. Do not disable host-key verification.
+
+```bash
+cd ~/utr-enhanced/web
+ssh -o BatchMode=yes utr 'id -u; cat /etc/version'
+# Expected: 0 and BZ.6.6.118. Restore stock LCD in the existing dashboard first.
+bash -n utr-v79-install.sh
+./utr-v79-install.sh
+```
+
+If the installer fails a preflight or storage check, stop. Do not raise the capacity threshold or bypass compatibility checks. Keep the printed private backup and rollback path. Open `https://192.168.29.1:8443` after successful installation. Verify the certificate through a trusted local channel before supplying credentials; do not blindly accept a certificate warning.
+
+## Validation and testing
+
+The current test script assumes WSL with a writable `/mnt/d` and writes `utr-v79-test-report.txt` there. It uses SSH to obtain the existing certificate and authorization token temporarily. Do not share these temporary files or raw backups.
+
+```bash
+cd ~/utr-enhanced/web
+bash -n utr-v79-test.sh
+./utr-v79-test.sh
+# Optional active LCD test: restore stock first and wake the screen.
+./utr-v79-test.sh --display
+```
+
+The active test takes roughly 135 seconds plus request time, temporarily changes the display playlist and attempts to restore it. It does not intentionally save the test playlist to flash. Review the PASS/FAIL/SKIP counts; skips are not passes. Tests cover HTTP access, invalid payload rejection, LCD configuration schema and frame size, listener bindings and flash readback. They do not prove WAN isolation, successful password changes, browser layout, network configuration, crash recovery or reboot persistence.
+
+## Architecture and storage
+
+Browser → LAN HTTPS gateway → loopback native HTTP backend → validated operations / stock services. The physical LCD renderer and watchdog run locally. The current implementation uses a native ARM application, stock shell tools and a gateway adapted to the router's native TLS libraries. This is not an audited security boundary. A conservative installer budget of 350,000 bytes includes a 20,000-byte reserve; the actual usable capacity of each redundant configuration slot is not established. Never treat nominal flash capacity as guaranteed free space.
+
+## Recovery and security
+
+- Keep the installer-generated `releases/.../original` directory offline and private. It contains sensitive configuration, credentials and potentially private keys.
+- Restore stock display before upgrades. If custom mode misbehaves, use Restore stock; if necessary use the verified SSH recovery path. Do not rely on the web interface as your only recovery mechanism.
+- The installer prints a local `rollback.sh` path to restore changed application files. This is not a full factory restore or a guarantee of recovery from every failure. Clean uninstallation is not yet documented or validated.
+- Never expose the dashboard or SSH to the public Internet. Listener binding and the existing firewall are not substitutes for independent WAN/IPv6 isolation testing.
+- Use a unique strong web password. The current Basic-auth token is reversibly encoded, not a password hash; local credential handling and the native TLS implementation require security review.
+- Do not upload raw config, VPN profiles, private keys, firmware dumps, auth tokens or unredacted diagnostic files to issues or GitHub.
+
+## Roadmap
+
+Not yet implemented or fully validated: first-time stock installation, clean uninstallation, full restorable backups, persistent SSH password and key management, LAN/DHCP/DNS editing, DHCP reservations, SSID/password editing, advanced radio settings, client naming, VPN importing, firewall and port-forwarding controls, QoS/SQM, timed network rollback, boot acceleration, UTR-LR support, and persistent custom display startup with native power behavior.
+
+## Contributing and reporting issues
+
+For now, feedback and controlled testing are more useful than broad installations. Include model, firmware, UTR Enhanced version, exact steps, expected/observed behavior and a sanitized test report. Screenshots should have SSIDs, site names, addresses, MACs and credentials removed. Report suspected security defects privately to the maintainer rather than publishing exploit details. A public security reporting channel and contribution policy should be established before wider release.
+
+## License and affiliation
+
+Independent community project, not affiliated with or endorsed by Ubiquiti. UniFi, Teleport and Ubiquiti are names of their respective owner. Original firmware and native binaries remain subject to their respective terms. A project license and third-party notices must be finalized before distributing the repository publicly; source availability alone is not an open-source license. Do not redistribute proprietary firmware or private configuration.
+
+## Latest validation checkpoint
+
+On December 2, 2026, 7.9 passed 43 integration checks with zero failures on BZ.6.6.118. Valid password mutation, native network changes, reboot, WAN ingress and crash injection were deferred. This is not a security audit or a production release.
