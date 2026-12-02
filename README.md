@@ -5,9 +5,11 @@
 > [!WARNING]
 > **Developer preview — not a production-ready release.** Version 7.9 passed 43 integration checks on one development router; additional validation is required. Do not install on a router you depend on for travel, work or emergency connectivity. Root SSH and persistent configuration changes are required. Keep a recovery path and a private backup.
 
-![Overall status dashboard, early 4.0 development capture; network identifiers redacted](docs/images/overall-status-v4.png)
+![Overall status dashboard 7.9; network identifiers redacted](docs/images/overall-status-v79.png)
 
-*Actual earlier development screenshot, not a 7.9 release screenshot. The layout has since been refined.*
+*Actual 7.9 desktop capture; network identifiers redacted. Some sampled metrics had not populated yet.*
+
+[View the mobile dashboard screenshot](docs/images/mobile-overall-status-v79.png).
 
 ## Why this exists
 
@@ -60,7 +62,7 @@ Custom screens include network, traffic, system, VPN, clock, branding, route and
 - Local web administrator password rotation; existing Basic authentication remains in use.
 - Separate integration test script with an optional active display test.
 
-Custom mode is opt-in and runtime-only: reboot starts in stock mode. Native motion/timeout behavior is suspended during custom rendering. Continuous rendering beyond 120 seconds and manual stock restoration passed. Crash-injection watchdog recovery and reboot persistence remain unverified.
+Custom mode is opt-in and runtime-only: reboot starts in stock mode. Native motion/timeout behavior is suspended during custom rendering. Continuous rendering beyond 120 seconds and manual stock restoration passed. Renderer crash-injection recovery passed in the development toolkit. Reboot persistence remains unverified.
 
 ## Compatibility
 
@@ -136,6 +138,6 @@ Independent community project, not affiliated with or endorsed by Ubiquiti. UniF
 
 ## Latest validation checkpoint
 
-On December 2, 2026, the development UTR running BZ.6.6.118 passed 43 API/hardware checks, 79 browser/framebuffer checks and nine LCD capture/recovery checks, with zero reported failures. Counts overlap; they are not 131 independent feature tests. Browser checks covered desktop and mobile navigation, document width and JavaScript exceptions. The initial screenshot run captured some pages before telemetry loaded; a revised readiness check is included in the toolkit and awaits execution. Valid password mutation, native network changes, reboot and WAN ingress remain untested. This is not a security audit or production release.
+On December 2, 2026, the development UTR running BZ.6.6.118 passed 43 API/hardware checks, 81 browser/framebuffer checks and nine LCD capture/recovery checks, with zero reported failures. Counts overlap; they are not 133 independent feature tests. Browser checks covered desktop and mobile navigation, document width and JavaScript exceptions. The revised initial telemetry readiness checks passed on desktop and mobile. Some CPU, throughput and graph samples were still absent at capture time; the readiness check does not establish complete time-series availability. Valid password mutation, native network changes, reboot and WAN ingress remain untested. This is not a security audit or production release.
 
 See [development toolkit](docs/TOOLKIT.md) for testing commands. Raw captures remain private.
