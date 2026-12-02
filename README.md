@@ -184,6 +184,29 @@ Fresh trial, commit and removal have not been validated on physical hardware. Th
 
 Existing compatible developer installations use the Git-tracked developer upgrade tooling, not the public stock installer. See [development toolkit](docs/TOOLKIT.md), [RC4 notes](docs/RC4.md) and [stock installation notes](docs/STOCK-INSTALL-90.md). Do not run archived installers sequentially on stock hardware. Developer builds require the ARM GNU cross-compiler and development dependencies. Verify host keys and maintain a private recovery backup.
 
+### Cross-compile utr-web and utr-gateway-lan
+
+From a clean checkout, this builds the two ARM binaries from tracked sources:
+
+```bash
+sudo apt-get install gcc-arm-linux-gnueabihf
+./web/build-host.sh
+```
+
+`gcc-arm-linux-gnueabihf` provides `arm-linux-gnueabihf-gcc`. `web/build-host.sh` runs the local compile section of `web/utr-v90-install.sh` and stops before that installer copies anything from a router. The gateway compile uses `-mcpu=cortex-a7 -mfloat-abi=softfp -fno-stack-protector -fno-builtin -fno-pie -no-pie -nostdlib -Wl,-e,_start -Wl,--dynamic-linker=/lib/ld-musl-arm.so.1`. The backend compile uses `-Wall -Wextra -Werror=trigraphs -static -Os -ffunction-sections -fdata-sections -Wl,--gc-sections -s -mcpu=cortex-a7`. Python 3 and gzip are required. When the `zopfli` Python module imports, the script recompresses `utr-web.gz` with the same five-iteration step as the installer.
+
+Outputs:
+
+- `build/host/utr-web`
+- `build/host/utr-web.gz`
+- `build/host/utr-gateway-lan`
+- `build/host/status.sh`, `action.sh`, `health09.sh`, `service.sh`
+- `build/host/apply.sh`, `connect20.sh`, `scan20.sh`, `scan11.sh`, `recovery11.sh`, `display30.sh`, `tools30.sh`, and `settings`
+
+`web/gateway.c` includes `auth.h`, and `auth.h` is gitignored. The host build applies the installer's rewrite instead, so the gateway reads `/etc/persistent/utr-enhanced/v05/auth-token` at runtime. No `auth.h` is required.
+
+`web/replay-runtime.py` applies the checked-in installers from v0.5 through v9.0 in order and stops before every SSH step. That includes `web/save90.py`, `web/patch-guard93.py`, `web/patch-service90.py`, `web/patch-keys90.py`, and `web/patch-connect20.py`. `display30.sh` and `tools30.sh` are the v9.0 heredocs in `web/utr-v90-install.sh`. The router still holds its own `auth-token`, certificate, and `system.cfg`; those files are created on the device and have no installer source.
+
 On December 2, 2026, RC4 passed 59 integration and 107 browser checks after reboot on BZ.6.6.118. The maintainer also reported passing controlled functional and external WAN tests. The first post-reboot HTTPS test failed transiently; a subsequent full run passed. These checks overlap, are not a security audit, and do not establish compatibility with other devices. Fresh trial/commit/removal, modified-library relinking and early-boot firewall protection remain unverified.
 
 ## Architecture and storage
