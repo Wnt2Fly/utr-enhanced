@@ -34,6 +34,9 @@ firmware/
 **/utr-gateway
 **/utr-gateway-lan
 
+# Host cross-build directory (web/build-host.sh)
+/build/
+
 # Temporary files
 **/*.bak
 **/*.new
