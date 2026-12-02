@@ -1,4 +1,10 @@
-# UTR Enhanced
+# UTR-Enhanced
+
+[Buy Me a Coffee](https://buymeacoffee.com/wnt2fly)
+
+## About
+
+UTR-Enhanced is an unofficial local HTTPS dashboard and LCD renderer for the UniFi Travel Router. It runs beside stock firmware BZ.6.6.118.
 
 **A local web dashboard and custom LCD experience for the UniFi Travel Router, running alongside its original firmware.**
 
