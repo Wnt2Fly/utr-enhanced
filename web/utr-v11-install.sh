@@ -94,7 +94,7 @@ HTML
 python3 - <<'PY2'
 from pathlib import Path
 import json
-Path('page.h').write_text('static const char page[] =\n'+'\n'.join(json.dumps(x,ensure_ascii=True) for x in Path('index.html').read_text().splitlines(keepends=True))+';\n')
+Path('page.h').write_text('static const char page[] =\n'+'\n'.join(json.dumps(x,ensure_ascii=True).replace("?", r"\?") for x in Path('index.html').read_text().splitlines(keepends=True))+';\n')
 PY2
 cat > backend.c <<'C'
 #include <stdio.h>
@@ -119,7 +119,7 @@ if(!strncmp(req,"POST /action/",13)&&strstr(req,"\r\nX-UTR-Action: 1\r\n")){cons
 int main(void){signal(SIGPIPE,SIG_IGN);int s=socket(AF_INET,SOCK_STREAM,0),one=1;if(s<0)return 1;setsockopt(s,SOL_SOCKET,SO_REUSEADDR,&one,sizeof one);struct sockaddr_in a={.sin_family=AF_INET,.sin_port=htons(8080),.sin_addr.s_addr=htonl(INADDR_LOOPBACK)};if(bind(s,(void*)&a,sizeof a)||listen(s,8))return 2;while(1){int f=accept(s,0,0);if(f<0)continue;struct timeval t={5,0};setsockopt(f,SOL_SOCKET,SO_RCVTIMEO,&t,sizeof t);setsockopt(f,SOL_SOCKET,SO_SNDTIMEO,&t,sizeof t);serve(f);close(f);}}
 C
 CC=arm-linux-gnueabihf-gcc
-$CC -static -Os -s -mcpu=cortex-a7 -o utr-web backend.c
+$CC -Wall -Wextra -Werror=trigraphs -static -Os -s -mcpu=cortex-a7 -o utr-web backend.c
 gzip -9 -c utr-web > utr-web.gz
 $CC -shared -nostdlib -fPIC -fno-builtin -mcpu=cortex-a7 -mfloat-abi=softfp -Wl,-soname,libc.so -o gateway-stub.so gateway-stub.c
 $CC -Os -s -mcpu=cortex-a7 -mfloat-abi=softfp -fno-stack-protector -fno-builtin -fno-pie -no-pie -nostdlib -Wl,-e,_start -Wl,--dynamic-linker=/lib/ld-musl-arm.so.1 -o utr-gateway-lan gateway.c gateway-stub.so
