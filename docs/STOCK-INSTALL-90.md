@@ -1,0 +1,49 @@
+# Release candidate installation and removal tooling
+
+**Experimental; the application runtime remains 8.0.** Do not use on the existing 8.0 development router, except for export and reboot testing. No second stock router has been tested. Firmware BZ.6.6.118, standard UTR, default 192.168.29.1/24 LAN only. The trial is not a security sandbox: native firmware or the dashboard can write flash. Do not operate settings during a trial. Have physical recovery access, verified SSH host key and a known factory recovery procedure. No public redistribution until source/asset license and security review.
+
+## On the existing development device
+
+```bash
+python3 tools/test-release90.py
+./tools/release90.sh
+./tools/reboot90.sh --confirm-reboot
+```
+
+The export defaults to `~/utr-release-artifacts/utr-90-runtime`; it refuses to overwrite. Only explicitly allowlisted application scripts and ARM executables are fetched, no settings, passwords, certificates, VPN secrets or native firmware. The manifest is integrity checking, not a signature. Review the exported scripts and embedded assets before sharing. Reboot checks refuse runtime/saved differences in the app and supported settings. The reboot requires physical access, no active custom LCD and no concurrent changes. It creates a private backup first. The existing 8.0 tests are rerun after boot. It does not test WAN isolation or forwarding.
+
+## On a second, stock device (not yet hardware-tested)
+
+Point SSH alias `utr` at the second router; verify its identity and host key separately. Confirm passwordless root SSH, preferably persisted by a native supported method. Do not connect both routers with identical LAN addresses at once. The exported runtime directory may be copied to that machine after review. Install prerequisites: Bash, Python 3, openssh-client, OpenSSL, curl, gzip, coreutils. Do not use a third-party runtime bundle.
+
+```bash
+./tools/stock90.sh check
+./tools/stock90.sh trial ~/utr-release-artifacts/utr-90-runtime --confirm-stock
+```
+
+The trial creates a new application directory, fresh random password and self-signed IP SAN certificate, takes a private snapshot, retains current driver hide/GRO values, disables optional recovery by default and starts the application without an intentional flash write. Use the printed private backup path to find `admin-password` and `utr.crt`. Verify TLS with the supplied certificate; do not ignore certificate warnings. A trial failure can leave staged files; inspect and remove the owned trial before retrying. No network configuration changes should be made while trialing.
+
+After smoke testing, either remove it or explicitly commit:
+
+```bash
+./tools/stock90.sh commit --confirm-flash
+```
+
+The commit only accepts a configuration with no existing cron jobs; it installs the previously observed cron startup record, verifies that the live config has not changed since snapshot and performs flash readback. It does not change `/etc/persistent/profile`. Startup after reboot must still be verified. The current 350,000-byte budget with 20,000-byte reserve is retained. Never bypass it.
+
+## Remove a stock90-owned installation
+
+Restore stock display first, verify local SSH recovery, then run:
+
+```bash
+./tools/stock90.sh remove --confirm-remove
+```
+
+Removal refuses legacy installations, changed owned cron entries, or extra jobs in the owned slot. It stops the app, removes its dedicated firewall chain, removes the owned startup records and checks flash readback. Removed files remain in a temporary private router directory until reboot. Explicit user changes to native networking, credentials, VPN configuration or runtime driver settings are not reverted. Reboot and verify stock connectivity separately. A failure after the service is stopped may require manual recovery; retain private backups and do not factory reset automatically. Do not treat this candidate as a supported uninstaller yet.
+
+## Outstanding release gates
+
+- Test on a separate stock UTR, trial discard, commit, reboot, remove, and second reboot.
+- Independent upstream WAN/IPv6 isolation, physical LCD behavior and native forwarding tests.
+- Audit source, Git history, embedded assets, and license/third-party rights.
+- Native DHCP/DNS, wireless, SSH and firewall editing remain out of scope until native apply/rollback semantics are verified. The existing native80 report is required for further work.

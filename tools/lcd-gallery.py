@@ -8,7 +8,7 @@ URL='https://192.168.29.1:8443'; B='/etc/persistent/utr-enhanced/v05'
 def ssh(s,data=None):return subprocess.check_output(['ssh','-o','BatchMode=yes','-T','utr',s],input=data,timeout=25)
 cert=ssh(f'cat {B}/utr.crt'); token=ssh(f'cat {B}/auth-token').strip().decode('ascii'); ctx=ssl.create_default_context(cadata=cert.decode())
 def request(path,data=None):
-    headers={'Authorization':'Basic '+token}
+    headers={'Authorization':'Basic '+token,'X-UTR-API':'1'}
     if data is not None: headers['X-UTR-Action']='1'
     with urllib.request.urlopen(urllib.request.Request(URL+path,headers=headers,data=data),context=ctx,timeout=20) as r:return r.read(),r.headers.get('X-UTR-Display','')
 def wait(mode):

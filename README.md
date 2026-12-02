@@ -3,7 +3,7 @@
 **A local web dashboard and custom LCD experience for the UniFi Travel Router, running alongside its original firmware.**
 
 > [!WARNING]
-> **Developer preview — not a production-ready release.** Version 7.9 passed 43 integration checks on one development router; additional validation is required. Do not install on a router you depend on for travel, work or emergency connectivity. Root SSH and persistent configuration changes are required. Keep a recovery path and a private backup.
+> **Developer preview — not a production-ready release.** Version 8.0 passed 53 integration checks (including password and client-label mutation) and 91 browser checks on one development router. The 9.0 release candidate adds browser login sessions and a corrected flash-save workflow; these changes require hardware validation. The stock installer and uninstaller remain experimental. Do not install on a router you depend on for travel, work or emergency connectivity. Root SSH and persistent configuration changes are required. Keep a recovery path and a private backup.
 
 ![Overall status dashboard 7.9; network identifiers redacted](docs/images/overall-status-v79.png)
 
@@ -25,6 +25,13 @@ UTR Enhanced is an independent, unofficial software add-on. It runs on the devic
 - Not an attempt to bypass captive portal payment, device limits, access policies or provider terms.
 - Not a finished general-purpose router management platform. Some pages expose diagnostics rather than editable configuration.
 - No external cloud service is required by the local dashboard itself. Native services may still require Internet access.
+
+## Version 9.0 release candidate
+
+- Dedicated sign-in page, sign-out, random RAM-only session cookies, eight-hour absolute session expiry, and login throttling.
+- Password changes invalidate existing sessions. API clients must explicitly include `X-UTR-API: 1` alongside Basic authorization.
+- Administrative requests no longer reject clicks solely because telemetry is refreshing. Flash save retains a 20,000-byte reserve and verifies selected files after writing.
+- Stock installation and removal are experimental. Custom LCD starts in stock mode after reboot; native network editing remains incomplete.
 
 ## Features
 
@@ -62,7 +69,7 @@ Custom screens include network, traffic, system, VPN, clock, branding, route and
 - Local web administrator password rotation; existing Basic authentication remains in use.
 - Separate integration test script with an optional active display test.
 
-Custom mode is opt-in and runtime-only: reboot starts in stock mode. Native motion/timeout behavior is suspended during custom rendering. Continuous rendering beyond 120 seconds and manual stock restoration passed. Renderer crash-injection recovery passed in the development toolkit. Reboot persistence remains unverified.
+Custom mode is opt-in and runtime-only: reboot starts in stock mode. Native motion/timeout behavior is suspended during custom rendering. Continuous rendering beyond 120 seconds and manual stock restoration passed. Renderer crash-injection recovery passed in the development toolkit. Reboot persistence of the 8.0 application and SSH key was verified on the development router. 9.0 requires its own reboot test.
 
 ## Compatibility
 
@@ -74,11 +81,24 @@ Custom mode is opt-in and runtime-only: reboot starts in stock mode. Native moti
 | UTR-LR and other UniFi devices | Untested; do not install |
 | Build host | Ubuntu 24.04 / WSL2, ARM GNU cross-compiler |
 
-The current installer assumes the default LAN address `192.168.29.1`, SSH alias `utr`, a matching configuration partition, and an existing compatible UTR Enhanced installation. It is **an upgrade installer**, not a fresh-stock bootstrap. Do not run the archived version scripts in sequence on a new router as a substitute for a supported installation guide.
+The existing upgrade installer assumes the default LAN address `192.168.29.1`, SSH alias `utr`, a matching configuration partition, and an existing compatible UTR Enhanced installation. It is **an upgrade installer**, not a fresh-stock bootstrap. Do not run the archived version scripts in sequence on a new router as a substitute for a supported installation guide.
+
+## Prerequisite: SSH access on stock firmware
+
+UTR Enhanced requires legitimate root-equivalent SSH access. Some UniFi mobile app versions hide or omit Device Authentication / SSH settings. An older Android app may be necessary to enable SSH. The development notes identify UniFi Android **10.33.2** as the version used; this is not a guarantee for every firmware or mobile OS. The exact app build and menu wording should be independently checked before public release.
+
+1. On a trusted Android device, use an older signed UniFi app build if the current app does not expose SSH. Verify its provenance and signing identity; do not install an untrusted modified APK. This is an app downgrade, not a router firmware downgrade. Avoid using outdated apps for routine administration afterward.
+2. Select the Travel Router in the app, open Device Authentication (wording may vary), enable SSH and choose a strong unique password.
+3. Reboot if required and connect locally to the router. Confirm the router's host key and test `ssh ui@192.168.29.1`, then `id -u` (expected `0`). Configure a dedicated SSH key and the `utr` alias as described below. Never disable host-key verification or expose SSH to the WAN.
+4. Return to a supported current app after setup if possible, and verify SSH still works. iOS alternatives and other app builds are not validated by this project.
+
+## Experimental stock-device installation path (9.0 release engineering)
+
+See [stock installation and removal](docs/STOCK-INSTALL-90.md). The new tooling can export the tested 8.0 application-only runtime, create per-device credentials and stage a clean-device trial before an explicit flash commit. It refuses a legacy installation and is **not validated on a separate stock router yet**. The runtime is still 8.0; do not publish a 9.0 application version claim.
 
 ## Developer installation (existing compatible installation only)
 
-Prerequisites: local wired/recovery access, already working UTR Enhanced 6.0, passwordless root-equivalent SSH via `utr`, verified host key, the original Git-tracked gateway sources, and a known working backup. The repository must be available to your GitHub account. Use the reviewed release tag when one is published; do not pipe a remote script into a shell.
+Prerequisites: local wired/recovery access, already working compatible UTR Enhanced 7.9, passwordless root-equivalent SSH via `utr`, verified host key, the original Git-tracked gateway sources, and a known working backup. The repository must be available to your GitHub account. Use the reviewed release tag when one is published; do not pipe a remote script into a shell.
 
 ```bash
 sudo apt update
@@ -91,8 +111,8 @@ Clone the project into `~/utr-enhanced` using your authorized Git credentials. S
 cd ~/utr-enhanced/web
 ssh -o BatchMode=yes utr 'id -u; cat /etc/version'
 # Expected: 0 and BZ.6.6.118. Restore stock LCD in the existing dashboard first.
-bash -n utr-v79-install.sh
-./utr-v79-install.sh
+bash -n utr-v80-install.sh
+./utr-v80-install.sh
 ```
 
 If the installer fails a preflight or storage check, stop. Do not raise the capacity threshold or bypass compatibility checks. Keep the printed private backup and rollback path. Open `https://192.168.29.1:8443` after successful installation. Verify the certificate through a trusted local channel before supplying credentials; do not blindly accept a certificate warning.
@@ -119,7 +139,7 @@ Browser → LAN HTTPS gateway → loopback native HTTP backend → validated ope
 
 - Keep the installer-generated `releases/.../original` directory offline and private. It contains sensitive configuration, credentials and potentially private keys.
 - Restore stock display before upgrades. If custom mode misbehaves, use Restore stock; if necessary use the verified SSH recovery path. Do not rely on the web interface as your only recovery mechanism.
-- The installer prints a local `rollback.sh` path to restore changed application files. This is not a full factory restore or a guarantee of recovery from every failure. Clean uninstallation is not yet documented or validated.
+- The installer prints a local `rollback.sh` path to restore changed application files. This is not a full factory restore or a guarantee of recovery from every failure. Experimental clean-device removal is documented for installations owned by the new stock installer; legacy installations are intentionally refused. Hardware validation is outstanding.
 - Never expose the dashboard or SSH to the public Internet. Listener binding and the existing firewall are not substitutes for independent WAN/IPv6 isolation testing.
 - Use a unique strong web password. The current Basic-auth token is reversibly encoded, not a password hash; local credential handling and the native TLS implementation require security review.
 - Do not upload raw config, VPN profiles, private keys, firmware dumps, auth tokens or unredacted diagnostic files to issues or GitHub.
@@ -141,3 +161,7 @@ Independent community project, not affiliated with or endorsed by Ubiquiti. UniF
 On December 2, 2026, the development UTR running BZ.6.6.118 passed 43 API/hardware checks, 81 browser/framebuffer checks and nine LCD capture/recovery checks, with zero reported failures. Counts overlap; they are not 133 independent feature tests. Browser checks covered desktop and mobile navigation, document width and JavaScript exceptions. The revised initial telemetry readiness checks passed on desktop and mobile. Some CPU, throughput and graph samples were still absent at capture time; the readiness check does not establish complete time-series availability. Valid password mutation, native network changes, reboot and WAN ingress remain untested. This is not a security audit or production release.
 
 See [development toolkit](docs/TOOLKIT.md) for testing commands. Raw captures remain private.
+
+## 8.0 hardware validation and 9.0 release tooling
+
+8.0: 53 integration checks passed, 91 desktop/mobile browser checks passed, zero failures. Client label creation/removal and password rotation/restoration were tested. Physical 8.0 LCD recovery, reboot, independent WAN isolation and stock-device installation/removal remain unverified. The new release toolkit does not implement native DHCP, DNS, wireless or firewall mutations.

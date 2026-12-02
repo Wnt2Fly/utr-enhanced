@@ -11,7 +11,7 @@ cert=ssh(f'cat {B}/utr.crt'); token=ssh(f'cat {B}/auth-token').strip().decode('a
 user,pw=base64.b64decode(token,validate=True).decode().split(':',1)
 ctx=ssl.create_default_context(cadata=cert.decode()); ctx.check_hostname=True
 def get(path):
-    with urllib.request.urlopen(urllib.request.Request(URL+path,headers={'Authorization':'Basic '+token}),context=ctx,timeout=20) as r:return r.read(),dict(r.headers)
+    with urllib.request.urlopen(urllib.request.Request(URL+path,headers={'Authorization':'Basic '+token,'X-UTR-API':'1'}),context=ctx,timeout=20) as r:return r.read(),dict(r.headers)
 get('/') # authenticated TLS validation before browser access
 pub=subprocess.check_output(['openssl','x509','-pubkey','-noout'],input=cert)
 der=subprocess.check_output(['openssl','pkey','-pubin','-outform','DER'],input=pub)
@@ -23,15 +23,20 @@ PAGES=['Overall Status','Overview','Wireless','Internet','Teleport','Diagnostics
 with sync_playwright() as p:
     browser=p.chromium.launch(args=['--ignore-certificate-errors-spki-list='+pin])
     for label,w,h in [('desktop',1440,1000),('mobile',390,844)]:
-        context=browser.new_context(viewport={'width':w,'height':h},device_scale_factor=1,http_credentials={'username':user,'password':pw,'origin':URL},accept_downloads=False)
+        context=browser.new_context(viewport={'width':w,'height':h},device_scale_factor=1,accept_downloads=False)
         page=context.new_page(); errors=[]; failed=[]; blocked=[]
         def route(r):
-            if r.request.url.startswith(URL+'/') and r.request.method in ('GET','HEAD'):r.continue_()
+            if r.request.url.startswith(URL+'/') and (r.request.method in ('GET','HEAD') or (r.request.method=='POST' and r.request.url in (URL+'/login',URL+'/logout'))):r.continue_()
             else: blocked.append(1);r.abort()
         context.route('**/*',route)
         page.on('pageerror',lambda e:errors.append(1)); page.on('response',lambda r:failed.append(1) if r.status>=500 else None)
         page.goto(URL+'/',wait_until='domcontentloaded',timeout=30000)
-        page.locator('#nav button').first.wait_for(timeout=15000)
+        page.locator('#login90').wait_for(timeout=15000)
+        result(label+' login form visible',page.locator('#login90').is_visible())
+        page.screenshot(path=str(OUT/f'{label}-login.png'),full_page=True)
+        page.locator('#user90').fill(user); page.locator('#password90').fill(pw)
+        page.locator('#submit90').click(); page.locator('#nav button').first.wait_for(timeout=30000)
+        result(label+' session cookie',any(c['name']=='__Host-utr90' and c['httpOnly'] and c['secure'] and c['sameSite']=='Strict' for c in context.cookies()))
         try:
             page.wait_for_function("document.querySelector('#health')?.textContent.startsWith('Updated ')", timeout=60000)
             result(label+' initial telemetry ready',True)
@@ -57,7 +62,8 @@ with sync_playwright() as p:
                 page.screenshot(path=str(OUT/f'{label}-{slug}.png'),full_page=True,timeout=20000)
             except Exception:result(label+' '+name+' capture/navigation',False)
         result(label+' no server 5xx',not failed);result(label+' no page exceptions',not errors);result(label+' no blocked external/mutating requests',not blocked)
-        context.close()
+        page.locator('#logout90').click(); page.locator('#login90').wait_for(timeout=30000)
+        result(label+' logout returns to login',page.locator('#login90').is_visible()); context.close()
     browser.close()
 # Capture actual current LCD without changing display mode.
 def png_chunk(t,d):return struct.pack('>I',len(d))+t+d+struct.pack('>I',zlib.crc32(t+d)&0xffffffff)

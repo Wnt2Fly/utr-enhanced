@@ -1,0 +1,105 @@
+#!/usr/bin/env bash
+# Experimental clean installation on a separate, stock UTR only.
+set -Eeuo pipefail
+umask 077
+ROOT=$(cd "$(dirname "$0")/.." && pwd)
+MODE=${1:-help}; B=/etc/persistent/utr-enhanced
+r(){ ssh -T -o BatchMode=yes -o ConnectTimeout=5 utr "$@"; }
+S=$(mktemp -d); trap 'rm -rf "$S"' EXIT
+fail(){ echo "$*" >&2; exit 1; }
+preflight(){
+ r 'set -e; test "$(id -u)" = 0; test "$(cat /etc/version)" = BZ.6.6.118; grep -Eq "^mtd10: 00100000 00010000 .cfg.$" /proc/mtd; ip -4 addr show dev br-lan | grep -q "192.168.29.1/24"; test -x /usr/etc/utr_api.sh; test -c /dev/fb0; command -v cmp >/dev/null; command -v gzip >/dev/null; command -v cfgmtd >/dev/null; command -v iptables >/dev/null; command -v nohup >/dev/null'
+}
+owned(){ r 'test -f /etc/persistent/utr-enhanced/stock90-owner && test "$(cat /etc/persistent/utr-enhanced/stock90-owner)" = utr-stock-candidate-1'; }
+stock_display(){ r 'for n in utr40-render utr40-guard; do ! pidof "$n" >/dev/null || exit 1; done'; }
+stop_owned(){
+ r 'set -e; B=/etc/persistent/utr-enhanced; test "$(cat "$B/stock90-owner")" = utr-stock-candidate-1; if [ -x "$B/service.sh" ]; then mv "$B/service.sh" "$B/service.sh.disabled"; fi; P=/var/run/utr-enhanced.pid; if [ -r "$P" ]; then p=$(cat "$P"); case "$p" in ""|*[!0-9]*) exit 1;; esac; if [ -r /proc/$p/cmdline ] && tr "\000" " " < /proc/$p/cmdline | grep -Fq /etc/persistent/utr-enhanced/service.sh; then kill "$p"; fi; fi; sleep 7; killall utr-web utr-gateway-lan 2>/dev/null || true; rm -f "$P"; while iptables -C INPUT -p tcp --dport 8443 -j UTR_V05 2>/dev/null; do iptables -D INPUT -p tcp --dport 8443 -j UTR_V05; done; if iptables -L UTR_V05 -n >/dev/null 2>&1; then iptables -F UTR_V05; iptables -X UTR_V05; fi'
+}
+sizecheck(){ r 'set -e; umask 077; T=$(mktemp /tmp/utr90-size.XXXXXX); trap '\''rm -f "$T"'\'' EXIT; tar -czf "$T" -C /etc persistent; n=$(wc -c < "$T"); c=$(wc -c < /tmp/system.cfg); echo "Archive + config + reserve: $((n+c+20000)) / 350000"; [ $((n+c+20000)) -le 350000 ]'; }
+verify_web(){
+ scp -q -O "utr:$B/v05/utr.crt" "$S/cert"
+ token=$(r "cat '$B/v05/auth-token'"); [[ "$token" =~ ^[A-Za-z0-9+/]{40,100}={0,2}$ ]] || fail 'Bad token format'
+ printf 'header = "Authorization: Basic %s"\n' "$token" > "$S/auth"; unset token
+ local url=https://192.168.29.1:8443
+ local opts=(--silent --show-error --max-time 30 --cacert "$S/cert")
+ [[ $(curl "${opts[@]}" -o /dev/null -w '%{http_code}' "$url/") == 303 ]]
+ [[ $(curl "${opts[@]}" -H "X-UTR-API: 1" -K "$S/auth" -o "$S/page" -w '%{http_code}' "$url/") == 200 ]]
+ grep -q '9.0 release candidate' "$S/page"
+ r 'netstat -lnt | grep -q "192.168.29.1:8443" && netstat -lnt | grep -q "127.0.0.1:8080"'
+ echo 'PASS authenticated HTTPS and listener bindings'
+}
+case "$MODE" in
+ check) preflight; r 'test ! -e /etc/persistent/utr-enhanced && ! iptables -L UTR_V05 -n >/dev/null 2>&1 && ! netstat -lnt | grep -Eq ":(8443|8080)[[:space:]]" && ! grep -Fq /etc/persistent/utr-enhanced /tmp/system.cfg && { [ ! -f /etc/persistent/profile ] || ! grep -Fq /etc/persistent/utr-enhanced /etc/persistent/profile; }'; echo 'PASS stock preflight';;
+ trial)
+  preflight; stock_display
+  [[ $# == 3 && $3 == --confirm-stock ]] || fail 'Usage: stock90.sh trial RUNTIME_DIRECTORY --confirm-stock'
+  "$0" check
+  D=$(realpath "$2"); [[ -d "$D/v05" ]] || fail 'Missing runtime bundle'
+  # Exactly the allowlisted files; no tar extraction from untrusted archive.
+  files=(utr-web.gz utr-gateway-lan status.sh action.sh apply.sh health09.sh scan11.sh recovery11.sh connect20.sh scan20.sh display30.sh tools30.sh)
+  mkdir "$S/v05"
+  for f in "${files[@]}"; do [[ -f "$D/v05/$f" && ! -L "$D/v05/$f" ]] || fail "Missing $f"; cp "$D/v05/$f" "$S/v05/"; done
+  [[ -f "$D/service.sh" && ! -L "$D/service.sh" ]] || fail 'Missing service'; cp "$D/service.sh" "$S/"
+  # Compare against manifest without executing arbitrary manifest paths.
+  (cd "$S" && sha256sum service.sh v05/*) > "$S/calculated"
+  cmp -s "$S/calculated" "$D/SHA256SUMS" || fail 'Manifest mismatch'
+  gzip -t "$S/v05/utr-web.gz"; for f in "$S/service.sh" "$S/v05/"*.sh; do sh -n "$f"; done
+  # Preserve current radio and GRO state; never copy developer settings.
+  r 'set -e; for pair in "ath0 hide24" "ath1 hide5"; do set -- $pair; v=$(iwpriv "$1" get_hide_ssid | sed -n "s/.*get_hide_ssid:[[:space:]]*\([01]\).*/\1/p"); case "$v" in 0|1) echo "$2=$v";; *) exit 1;; esac; done; for pair in "eth0 gro0" "eth1 gro1"; do set -- $pair; v=$(ethtool -k "$1" | awk '\''$1=="generic-receive-offload:" {print $2}'\''); case "$v" in on) echo "$2=1";; off) echo "$2=0";; *) exit 1;; esac; done; echo recovery=0' > "$S/v05/settings"
+  openssl rand -hex 24 > "$S/password"
+  printf 'admin:%s' "$(cat "$S/password")" | base64 -w0 > "$S/v05/auth-token"
+  openssl req -x509 -newkey rsa:2048 -nodes -days 365 -subj '/CN=UTR Enhanced Local' -addext 'subjectAltName=IP:192.168.29.1' -keyout "$S/v05/utr.key" -out "$S/v05/utr.crt" >/dev/null 2>&1
+  printf 'utr-stock-candidate-1\n' > "$S/stock90-owner"
+  OUT="$HOME/utr-private-backups/stock90-$(date +%Y%m%d-%H%M%S)-$$"; mkdir -p -m 700 "$OUT"
+  r 'cat /tmp/system.cfg' > "$OUT/system.cfg"; r 'tar -czf - -C /etc persistent' > "$OUT/persistent.tar.gz"; gzip -t "$OUT/persistent.tar.gz"
+  cp "$S/password" "$OUT/admin-password"; cp "$S/v05/utr.crt" "$OUT/utr.crt"
+  # Stage directly into a new, exclusively owned directory. No flash write in trial.
+  r 'umask 077; mkdir /etc/persistent/utr-enhanced; printf "utr-stock-candidate-1\n" > /etc/persistent/utr-enhanced/stock90-owner; mkdir /etc/persistent/utr-enhanced/v05'
+  trap 'echo "Trial failed. Do not save or reboot until checking the private backup and running stock90.sh remove --confirm-remove if the owned directory exists." >&2' ERR
+  scp -q -O "$S/stock90-owner" "$S/service.sh" "utr:$B/"
+  scp -q -O "$S/v05/"* "utr:$B/v05/"
+  r 'set -e; B=/etc/persistent/utr-enhanced; chmod 700 "$B" "$B/v05" "$B/service.sh" "$B/v05/"*.sh "$B/v05/utr-gateway-lan"; chmod 600 "$B/v05/auth-token" "$B/v05/utr.key"; cp "$B/service.sh" "$B/v05/service.sh"'
+  sizecheck
+  r 'nohup /etc/persistent/utr-enhanced/service.sh >/tmp/utr-enhanced.log 2>&1 </dev/null &'
+  sleep 10; verify_web
+  echo "Trial running; password and private backup: $OUT"; echo 'Do not click Save settings to flash during trial. Commit or discard using this tool. Reboot normally discards trial unless another native operation saves flash.';;
+ commit)
+  [[ ${2:-} == --confirm-flash ]] || fail 'Usage: stock90.sh commit --confirm-flash'
+  preflight; owned; stock_display; verify_web
+  r 'test ! -e /etc/persistent/utr-enhanced/stock90-cron && test ! -e /tmp/utr90-removed'
+  r 'cat /tmp/system.cfg' > "$S/before"
+  old=$(python3 "$ROOT/tools/stock-config90.py" add "$S/before" "$S/after")
+  # Only commit if native configuration is unchanged since snapshot.
+  scp -q -O "$S/before" utr:/tmp/utr90-before.cfg
+  scp -q -O "$S/after" utr:/tmp/utr90-after.cfg
+  printf '%s\n' "$old" | r 'umask 077; cat > /etc/persistent/utr-enhanced/stock90-cron'
+  sizecheck
+  r 'set -e; cmp -s /tmp/system.cfg /tmp/utr90-before.cfg; cp /tmp/utr90-after.cfg /tmp/system.cfg; if ! cfgmtd -f /tmp/system.cfg -w -p /etc/; then cp /tmp/utr90-before.cfg /tmp/system.cfg; exit 1; fi; rm -f /tmp/utr90-before.cfg /tmp/utr90-after.cfg'
+  r 'set -e; umask 077; V=$(mktemp -d /tmp/utr90-verify.XXXXXX); trap '\''rm -rf "$V"'\'' EXIT; cfgmtd -r -f "$V/system.cfg" -p "$V/" >/dev/null; grep -Fx "cron.1.job.1.cmd=/etc/persistent/utr-enhanced/service.sh" "$V/system.cfg"; for f in service.sh stock90-owner stock90-cron v05/utr-web.gz v05/utr-gateway-lan v05/auth-token v05/utr.key; do cmp -s "/etc/persistent/utr-enhanced/$f" "$V/persistent/utr-enhanced/$f"; done'
+  echo 'PASS flash readback. Reboot validation still required.';;
+ remove)
+  [[ ${2:-} == --confirm-remove ]] || fail 'Usage: stock90.sh remove --confirm-remove'
+  preflight; owned; stock_display
+  r 'test ! -e /tmp/utr90-removed'
+  # Refuse legacy installs and unrelated cron modifications.
+  if r 'test -f /etc/persistent/utr-enhanced/stock90-cron'; then
+    old=$(r 'cat /etc/persistent/utr-enhanced/stock90-cron'); r 'cat /tmp/system.cfg' > "$S/before"
+    python3 "$ROOT/tools/stock-config90.py" remove "$S/before" "$S/after" "$old"
+    scp -q -O "$S/before" utr:/tmp/utr90-before.cfg; scp -q -O "$S/after" utr:/tmp/utr90-after.cfg
+    r 'cmp -s /tmp/system.cfg /tmp/utr90-before.cfg'
+    stop_owned
+    r 'set -e; cmp -s /tmp/system.cfg /tmp/utr90-before.cfg; cp /tmp/utr90-after.cfg /tmp/system.cfg; mv /etc/persistent/utr-enhanced /tmp/utr90-removed; if ! cfgmtd -f /tmp/system.cfg -w -p /etc/; then mv /tmp/utr90-removed /etc/persistent/utr-enhanced; mv /etc/persistent/utr-enhanced/service.sh.disabled /etc/persistent/utr-enhanced/service.sh; cp /tmp/utr90-before.cfg /tmp/system.cfg; exit 1; fi; rm -f /tmp/utr90-before.cfg /tmp/utr90-after.cfg'
+    r 'set -e; umask 077; V=$(mktemp -d /tmp/utr90-verify.XXXXXX); trap '\''rm -rf "$V"'\'' EXIT; cfgmtd -r -f "$V/system.cfg" -p "$V/" >/dev/null; test ! -e "$V/persistent/utr-enhanced"; ! grep -Fq "/etc/persistent/utr-enhanced/service.sh" "$V/system.cfg"'
+  else
+    # A native operation may have persisted the trial. Detect this before removing it.
+    saved=$(r 'set -e; umask 077; V=$(mktemp -d /tmp/utr90-verify.XXXXXX); trap '\''rm -rf "$V"'\'' EXIT; cfgmtd -r -f "$V/system.cfg" -p "$V/" >/dev/null; if [ -e "$V/persistent/utr-enhanced" ]; then test "$(cat "$V/persistent/utr-enhanced/stock90-owner")" = utr-stock-candidate-1; if grep -Fq "/etc/persistent/utr-enhanced/service.sh" "$V/system.cfg"; then exit 1; fi; echo yes; else echo no; fi')
+    [[ "$saved" == yes || "$saved" == no ]] || fail 'Unrecognized flash readback'
+    stop_owned; r 'test ! -e /tmp/utr90-removed; mv /etc/persistent/utr-enhanced /tmp/utr90-removed'
+    if [[ "$saved" == yes ]]; then
+      r 'set -e; if ! cfgmtd -f /tmp/system.cfg -w -p /etc/; then mv /tmp/utr90-removed /etc/persistent/utr-enhanced; exit 1; fi; umask 077; V=$(mktemp -d /tmp/utr90-verify.XXXXXX); trap '\''rm -rf "$V"'\'' EXIT; cfgmtd -r -f "$V/system.cfg" -p "$V/" >/dev/null; test ! -e "$V/persistent/utr-enhanced"'
+    fi
+    echo 'Trial removed; flash readback checked.' 
+  fi
+  r '! netstat -lnt | grep -Eq ":(8443|8080)[[:space:]]"'; echo 'PASS listeners removed. Native configuration changes explicitly made during usage are not reverted. Reboot to reset runtime driver settings.';;
+ *) echo 'Usage: stock90.sh check | trial RUNTIME_DIRECTORY --confirm-stock | commit --confirm-flash | remove --confirm-remove'; exit 2;;
+esac
