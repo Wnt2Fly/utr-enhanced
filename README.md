@@ -1,6 +1,6 @@
 # UTR-Enhanced
 
-[![Buy me a coffee](https://cdn.buymeacoffee.com/buttons/v2/default-orange.png)](https://buymeacoffee.com/wnt2fly)
+<a href="https://buymeacoffee.com/wnt2fly"><img src="https://cdn.buymeacoffee.com/buttons/v2/default-orange.png" alt="Buy me a coffee" height="40" width="auto"></a>
 
 ## About
 
