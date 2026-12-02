@@ -33,8 +33,6 @@ UTR Enhanced is an independent, unofficial software add-on. It runs on the devic
 - Not a finished general-purpose router management platform. Some pages expose diagnostics rather than editable configuration.
 - No external cloud service is required by the local dashboard itself. Native services may still require Internet access.
 
-## What's new in 9.0 Public Beta 1 (RC4)
-
 - Dedicated login and logout, random RAM-only session cookies, eight-hour absolute expiry and login throttling. Password changes invalidate existing sessions. Basic API access requires `X-UTR-API: 1`.
 - Management firewall reconciliation for IPv4 and IPv6, including duplicate rule cleanup. Continuous protection during early boot is not established.
 - Automatic native LCD handover in the developer upgrade installer; optional experimental custom LCD startup after reboot, off by default.
