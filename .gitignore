@@ -1,0 +1,41 @@
+# Secrets and credentials
+**/certs/
+**/auth.h
+**/auth-token
+**/admin-password
+**/*.key
+**/*.pem
+**/*.crt
+**/authorized_keys
+**/.ssh/
+**/.env
+**/system.cfg
+**/settings
+
+# Router backups and logs
+backups/
+firmware/
+**/releases/
+**/*.log
+**/messages
+**/dashboard-test.html
+
+# Native libraries and compiled binaries
+**/sysroot/
+**/*.so
+**/*.so.*
+**/*.o
+**/*.gz
+**/*.xz
+**/utr-test
+**/tls-test
+**/https-test
+**/utr-web
+**/utr-gateway
+**/utr-gateway-lan
+
+# Temporary files
+**/*.bak
+**/*.new
+**/__pycache__/
+**/.DS_Store
