@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Loopback requests need the auth-token secret. A fixed header is not enough."""
+"""Loopback requests need the auth-secret file. A fixed header is not enough."""
 from pathlib import Path
 import subprocess, tempfile, unittest
 ROOT = Path(__file__).resolve().parents[1]
@@ -11,7 +11,7 @@ class Tests(unittest.TestCase):
             token = 'A' * 48
             (d / 'token').write_text(token)
             src = (ROOT / 'web/loop90.h').read_text().replace(
-                '/etc/persistent/utr-enhanced/v05/auth-token', str(d / 'token'))
+                '/etc/persistent/utr-enhanced/v05/auth-secret', str(d / 'token'))
             c = d / 'test.c'
             c.write_text(r'''#include <unistd.h>
 #include <stdio.h>

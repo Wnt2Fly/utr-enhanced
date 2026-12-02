@@ -1,6 +1,6 @@
-/* Loopback callers must present the auth-token file. A fixed header is not a credential. */
+/* Loopback callers must present the auth-secret file. A fixed header is not a credential. */
 #include <fcntl.h>
-#define LOOP90_TOKEN "/etc/persistent/utr-enhanced/v05/auth-token"
+#define LOOP90_TOKEN "/etc/persistent/utr-enhanced/v05/auth-secret"
 static int loop90_eq(const char *a,const char *b,int n){unsigned char d=0;for(int i=0;i<n;i++)d|=(unsigned char)a[i]^(unsigned char)b[i];return d==0;}
 static int loop90_ok(const char *req){
  char tok[128]; int f=open(LOOP90_TOKEN,0); if(f<0)return 0; int n=read(f,tok,sizeof tok); close(f);

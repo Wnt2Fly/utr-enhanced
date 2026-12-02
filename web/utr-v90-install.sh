@@ -2,6 +2,7 @@
 # UTR Enhanced 9.0 release candidate RC4: upgrade from validated 8.0.
 set -Eeuo pipefail
 umask 077
+mode600(){ local mode; mode=$(stat -c %a "$1" 2>/dev/null || stat -f %OLp "$1"); [[ "$mode" == 600 ]]; }
 cd "$HOME/utr-enhanced/web"
 ROOT=$PWD
 REL="$ROOT/releases/v90-$(date +%Y%m%d-%H%M%S)-$$"
@@ -9,7 +10,7 @@ mkdir -p "$REL/original" "$REL/build"
 # A short socket path avoids Unix domain socket pathname limits.
 SOCK=$(mktemp -d /tmp/utr30-ssh.XXXXXX)/s
 ssh -M -S "$SOCK" -f -N -o ControlPersist=600 utr
-trap 'rm -f "$REL/build/curl-auth.conf" "$REL/build/curl-login.conf" "$REL/build/cookie90" "$REL/build/response.txt" "$REL/build/playlist94.saved" "$REL/build/playlist94.request" "$REL/build/display94.headers"; ssh -S "$SOCK" -O exit utr >/dev/null 2>&1 || true; rmdir "${SOCK%/*}" 2>/dev/null || true' EXIT
+trap 'rm -f "$REL/build/curl-auth.conf" "$REL/build/curl-login.conf" "$REL/build/curl-verifier.conf" "$REL/build/curl-verifier-login.conf" "$REL/build/cookie90" "$REL/build/response.txt" "$REL/build/playlist94.saved" "$REL/build/playlist94.request" "$REL/build/display94.headers"; ssh -S "$SOCK" -O exit utr >/dev/null 2>&1 || true; rmdir "${SOCK%/*}" 2>/dev/null || true' EXIT
 r(){ ssh -S "$SOCK" utr "$@"; }
 s(){ scp -O -o ControlPath="$SOCK" "$@"; }
 B=/etc/persistent/utr-enhanced/v05
@@ -19,9 +20,15 @@ for f in "${FILES[@]}"; do s "utr:$B/$f" "$REL/original/"; done
 s utr:/etc/persistent/utr-enhanced/service.sh "$REL/original/service.sh"
 s "utr:$B/apply.sh" "$REL/original/apply.sh"
 s "utr:$B/connect20.sh" "$REL/original/connect20.sh"
+if ! s "utr:$B/service.sh" "$REL/original/service-v05.sh"; then : > "$REL/original/service-v05.sh"; fi
+s "utr:$B/auth-token" "$REL/original/auth-token"
+s "utr:$B/utr.key" "$REL/original/utr.key"
 r 'tar -czf - -C /etc persistent' > "$REL/original/persistent.tar.gz"
 s utr:/tmp/system.cfg "$REL/original/system.cfg"
 gzip -t "$REL/original/persistent.tar.gz"
+chmod 600 "$REL/original/auth-token" "$REL/original/utr.key" "$REL/original/persistent.tar.gz" "$REL/original/system.cfg"
+for f in auth-token utr.key persistent.tar.gz system.cfg; do mode600 "$REL/original/$f" || { echo "Backup $f is not mode 0600"; exit 1; }; done
+r 'B=/etc/persistent/utr-enhanced/v05; chmod 600 "$B/auth-token" "$B/utr.key"; for f in auth-token utr.key; do m=$(stat -c %a "$B/$f"); [ "$m" = 600 ] || { echo "mode 0600 required on $f"; exit 1; }; done'
 grep -q '@@ tunnel80' "$REL/original/status.sh" || { echo 'Requires installed 8.0 or later preview'; exit 1; }
 # Reconstruct the verified gateway lineage from Git-tracked original sources.
 cd "$REL/build"
@@ -1204,27 +1211,44 @@ cd "$(dirname "$0")"
 S=$(mktemp -d /tmp/utr30-rollback.XXXXXX)/s
 ssh -M -S "$S" -f -N utr
 trap 'ssh -S "$S" -O exit utr >/dev/null 2>&1 || true; rmdir "${S%/*}" 2>/dev/null || true' EXIT
-scp -O -o ControlPath="$S" original/{utr-web.gz,utr-gateway-lan,status.sh,action.sh,health09.sh,display30.sh,tools30.sh,service.sh,apply.sh,connect20.sh} utr:/tmp/
-ssh -S "$S" utr 'set -e; B=/etc/persistent/utr-enhanced/v05; if ! grep -q UTR_RC3_GUARD_BEGIN /tmp/health09.sh && grep -q UTR_RC3_GUARD_BEGIN "$B/health09.sh"; then /bin/sh "$B/health09.sh" --guard-remove || true; fi; for f in utr-web.gz utr-gateway-lan status.sh action.sh health09.sh display30.sh tools30.sh apply.sh connect20.sh; do cp "/tmp/$f" "$B/$f.restore"; chmod 700 "$B/$f.restore"; mv "$B/$f.restore" "$B/$f"; rm -f "/tmp/$f"; done; E=/etc/persistent/utr-enhanced; cp /tmp/service.sh "$E/service.sh.restore"; chmod 755 "$E/service.sh.restore"; mv "$E/service.sh.restore" "$E/service.sh"; cp /tmp/service.sh "$B/service.sh.restore"; chmod 755 "$B/service.sh.restore"; mv "$B/service.sh.restore" "$B/service.sh"; rm -f /tmp/service.sh; P=/var/run/utr-enhanced.pid; if [ -f "$P" ]; then old=$(cat "$P"); kill "$old" 2>/dev/null || true; sleep 1; fi; rm -f "$P"; nohup "$E/service.sh" >/tmp/utr-enhanced.log 2>&1 </dev/null & killall utr-web utr-gateway-lan 2>/dev/null || true; sleep 10; cfgmtd -f /tmp/system.cfg -w -p /etc/'
+scp -O -o ControlPath="$S" original/{utr-web.gz,utr-gateway-lan,status.sh,action.sh,health09.sh,display30.sh,tools30.sh,service.sh,apply.sh,connect20.sh,auth-token} utr:/tmp/
+ssh -S "$S" utr 'set -e; chmod 600 /tmp/auth-token; B=/etc/persistent/utr-enhanced/v05; if ! grep -q UTR_RC3_GUARD_BEGIN /tmp/health09.sh && grep -q UTR_RC3_GUARD_BEGIN "$B/health09.sh"; then /bin/sh "$B/health09.sh" --guard-remove || true; fi; for f in utr-web.gz utr-gateway-lan status.sh action.sh health09.sh display30.sh tools30.sh apply.sh connect20.sh; do cp "/tmp/$f" "$B/$f.restore"; chmod 700 "$B/$f.restore"; mv "$B/$f.restore" "$B/$f"; rm -f "/tmp/$f"; done; E=/etc/persistent/utr-enhanced; cp /tmp/service.sh "$E/service.sh.restore"; chmod 755 "$E/service.sh.restore"; mv "$E/service.sh.restore" "$E/service.sh"; cp /tmp/service.sh "$B/service.sh.restore"; chmod 755 "$B/service.sh.restore"; mv "$B/service.sh.restore" "$B/service.sh"; rm -f /tmp/service.sh; cp /tmp/auth-token "$B/auth-token.restore"; chmod 600 "$B/auth-token.restore"; mv "$B/auth-token.restore" "$B/auth-token"; rm -f /tmp/auth-token "$B/auth-secret"; P=/var/run/utr-enhanced.pid; if [ -f "$P" ]; then old=$(cat "$P"); kill "$old" 2>/dev/null || true; sleep 1; fi; rm -f "$P"; nohup "$E/service.sh" >/tmp/utr-enhanced.log 2>&1 </dev/null & killall utr-web utr-gateway-lan 2>/dev/null || true; sleep 10; cfgmtd -f /tmp/system.cfg -w -p /etc/'
 ROLLBACK
 chmod 700 "$REL/rollback.sh"
-rollback(){ local rc=$?; trap - ERR; echo 'Upgrade failed; attempting to restore previous installed version' >&2; s ../original/{utr-web.gz,utr-gateway-lan,status.sh,action.sh,health09.sh,display30.sh,tools30.sh,service.sh,apply.sh,connect20.sh} utr:/tmp/ && r 'set -e; B=/etc/persistent/utr-enhanced/v05; if ! grep -q UTR_RC3_GUARD_BEGIN /tmp/health09.sh && grep -q UTR_RC3_GUARD_BEGIN "$B/health09.sh"; then /bin/sh "$B/health09.sh" --guard-remove || true; fi; for f in utr-web.gz utr-gateway-lan status.sh action.sh health09.sh display30.sh tools30.sh apply.sh connect20.sh; do cp "/tmp/$f" "$B/$f.restore"; chmod 700 "$B/$f.restore"; mv "$B/$f.restore" "$B/$f"; rm -f "/tmp/$f"; done; E=/etc/persistent/utr-enhanced; cp /tmp/service.sh "$E/service.sh.restore"; chmod 755 "$E/service.sh.restore"; mv "$E/service.sh.restore" "$E/service.sh"; cp /tmp/service.sh "$B/service.sh.restore"; chmod 755 "$B/service.sh.restore"; mv "$B/service.sh.restore" "$B/service.sh"; rm -f /tmp/service.sh; P=/var/run/utr-enhanced.pid; if [ -f "$P" ]; then old=$(cat "$P"); kill "$old" 2>/dev/null || true; sleep 1; fi; rm -f "$P"; nohup "$E/service.sh" >/tmp/utr-enhanced.log 2>&1 </dev/null & killall utr-web utr-gateway-lan 2>/dev/null || true; sleep 10; cfgmtd -f /tmp/system.cfg -w -p /etc/' || echo "Automatic rollback incomplete; run $REL/rollback.sh" >&2; exit "$rc"; }
+rollback(){ local rc=$?; trap - ERR; echo 'Upgrade failed; attempting to restore previous installed version' >&2; s ../original/{utr-web.gz,utr-gateway-lan,status.sh,action.sh,health09.sh,display30.sh,tools30.sh,service.sh,apply.sh,connect20.sh,auth-token} utr:/tmp/ && r 'set -e; chmod 600 /tmp/auth-token; B=/etc/persistent/utr-enhanced/v05; if ! grep -q UTR_RC3_GUARD_BEGIN /tmp/health09.sh && grep -q UTR_RC3_GUARD_BEGIN "$B/health09.sh"; then /bin/sh "$B/health09.sh" --guard-remove || true; fi; for f in utr-web.gz utr-gateway-lan status.sh action.sh health09.sh display30.sh tools30.sh apply.sh connect20.sh; do cp "/tmp/$f" "$B/$f.restore"; chmod 700 "$B/$f.restore"; mv "$B/$f.restore" "$B/$f"; rm -f "/tmp/$f"; done; E=/etc/persistent/utr-enhanced; cp /tmp/service.sh "$E/service.sh.restore"; chmod 755 "$E/service.sh.restore"; mv "$E/service.sh.restore" "$E/service.sh"; cp /tmp/service.sh "$B/service.sh.restore"; chmod 755 "$B/service.sh.restore"; mv "$B/service.sh.restore" "$B/service.sh"; rm -f /tmp/service.sh; cp /tmp/auth-token "$B/auth-token.restore"; chmod 600 "$B/auth-token.restore"; mv "$B/auth-token.restore" "$B/auth-token"; rm -f /tmp/auth-token "$B/auth-secret"; P=/var/run/utr-enhanced.pid; if [ -f "$P" ]; then old=$(cat "$P"); kill "$old" 2>/dev/null || true; sleep 1; fi; rm -f "$P"; nohup "$E/service.sh" >/tmp/utr-enhanced.log 2>&1 </dev/null & killall utr-web utr-gateway-lan 2>/dev/null || true; sleep 10; cfgmtd -f /tmp/system.cfg -w -p /etc/' || echo "Automatic rollback incomplete; run $REL/rollback.sh" >&2; exit "$rc"; }
 # Check the conservative storage budget before changing active files.
-NEW=$(wc -c "${FILES[@]}" | awk 'END{print $1}'); OLD=$(cd ../original && wc -c "${FILES[@]}" | awk 'END{print $1}')
+# FILES is the seven replaced app files. Also count apply.sh, connect20.sh,
+# and both persistent service.sh copies. A missing v05 copy contributes 0.
+NEW=$(wc -c "${FILES[@]}" apply.sh connect20.sh service.sh | awk 'END{print $1}')
+NEW=$((NEW + $(wc -c < service.sh)))
+OLD=$(cd ../original && wc -c "${FILES[@]}" apply.sh connect20.sh service.sh service-v05.sh | awk 'END{print $1}')
+OLD_TOKEN=$(wc -c < ../original/auth-token); NEW_TOKEN=$OLD_TOKEN
+if ! grep -Eq '^p2\$[0-9a-f]{32}\$[0-9a-f]{64}$' ../original/auth-token; then NEW_TOKEN=100; fi
+OLD_SECRET=$(r 'if [ -f /etc/persistent/utr-enhanced/v05/auth-secret ]; then wc -c < /etc/persistent/utr-enhanced/v05/auth-secret; else echo 0; fi' | tr -d '[:space:]')
+[[ "$OLD_SECRET" =~ ^[0-9]+$ ]] || { echo 'Could not read auth-secret size'; exit 1; }
+NEW_SECRET=$OLD_SECRET; [[ "$OLD_SECRET" == 0 ]] && NEW_SECRET=64
+NEW=$((NEW + NEW_TOKEN + NEW_SECRET)); OLD=$((OLD + OLD_TOKEN + OLD_SECRET))
 CUR=$(r 'umask 077; T=$(mktemp /tmp/utr30-size.XXXXXX); tar -czf "$T" -C /etc persistent; n=$(wc -c < "$T"); c=$(wc -c < /tmp/system.cfg); rm -f "$T"; echo $((n+c))')
 [[ "$CUR" =~ ^[0-9]+$ ]]; echo "Storage projection: $((CUR+NEW-OLD)) bytes; with reserve: $((CUR+NEW-OLD+20000)) / 350000 bytes"
 # Only use the revised budget on the exact hardware partition layout observed on BZ.6.6.118.
 r 'grep -Eq "^mtd10: 00100000 00010000 .cfg.$" /proc/mtd' || { echo 'Unexpected cfg partition; refusing upgrade'; exit 1; }
 test $((CUR+NEW-OLD+20000)) -le 350000 || { echo 'Conservative storage precheck failed'; exit 1; }
-# Use the existing router certificate and Basic authorization token via authenticated SSH.
-# No plaintext password, certificate private key or token is printed or committed.
+# Use the existing router certificate via authenticated SSH.
+# The stored verifier is not a login credential. A legacy bearer still is, until
+# the new gateway rewrites it. No password, key, or token is printed or committed.
 s "utr:$B/utr.crt" ./router-cert.crt
 TOKEN=$(r 'cat /etc/persistent/utr-enhanced/v05/auth-token')
-[[ "$TOKEN" =~ ^[A-Za-z0-9+/]{40,100}={0,2}$ || "$TOKEN" =~ ^s1\$[0-9a-f]{32}\$[0-9a-f]{64}$ ]] || { echo 'Invalid router authorization token'; exit 1; }
-printf 'header = "Authorization: Basic %s"\nheader = "X-UTR-API: 1"\n' "$TOKEN" > curl-auth.conf
-printf 'header = "X-UTR-Login: %s"\nheader = "X-UTR-Action: 1"\n' "$TOKEN" > curl-login.conf
-unset TOKEN
+[[ "$TOKEN" =~ ^[A-Za-z0-9+/]{40,100}={0,2}$ || "$TOKEN" =~ ^(s1|p2)\$[0-9a-f]{32}\$[0-9a-f]{64}$ ]] || { echo 'Invalid router authorization token'; exit 1; }
+BEARER=
+if [[ "$TOKEN" =~ ^[A-Za-z0-9+/]{40,100}={0,2}$ ]]; then BEARER=$TOKEN
+elif [[ -n ${UTR_ADMIN_PASSWORD:-} ]]; then BEARER=$(printf 'admin:%s' "$UTR_ADMIN_PASSWORD" | base64 | tr -d '\n')
+else echo 'Stored password verifier is not a login credential. Set UTR_ADMIN_PASSWORD to the web admin password.'; exit 1; fi
+[[ "$BEARER" =~ ^[A-Za-z0-9+/]{40,100}={0,2}$ ]] || { echo 'Login credential is not a usable bearer'; exit 1; }
+printf 'header = "Authorization: Basic %s"\nheader = "X-UTR-API: 1"\n' "$BEARER" > curl-auth.conf
+printf 'header = "X-UTR-Login: %s"\nheader = "X-UTR-Action: 1"\n' "$BEARER" > curl-login.conf
+unset TOKEN BEARER
 chmod 600 curl-auth.conf curl-login.conf
+mode600 curl-auth.conf && mode600 curl-login.conf || { echo 'Temporary credential file is not mode 0600'; exit 1; }
 URL=https://192.168.29.1:8443
 C=(curl --silent --show-error --max-time 30 --cacert "$PWD/router-cert.crt")
 # Verify the existing installation before uploading any new application files.
@@ -1271,6 +1295,17 @@ check 303 -u admin:incorrect "$URL/"
 check 401 -H 'X-UTR-API: 1' -u admin:incorrect "$URL/status"
 check 401 -X POST -H 'X-UTR-Action: 1' -H 'X-UTR-Login: bad' "$URL/login"
 check 204 -K curl-login.conf -X POST -c cookie90 "$URL/login"
+VERIFIER=$(r 'cat /etc/persistent/utr-enhanced/v05/auth-token')
+[[ "$VERIFIER" =~ ^p2\$[0-9a-f]{32}\$[0-9a-f]{64}$ ]] || { echo 'Password verifier was not stored'; exit 1; }
+printf 'header = "Authorization: Basic %s"\nheader = "X-UTR-API: 1"\n' "$VERIFIER" > curl-verifier.conf
+printf 'header = "X-UTR-Login: %s"\nheader = "X-UTR-Action: 1"\n' "$VERIFIER" > curl-verifier-login.conf
+chmod 600 curl-verifier.conf curl-verifier-login.conf
+mode600 curl-verifier.conf && mode600 curl-verifier-login.conf || { echo 'Temporary credential file is not mode 0600'; exit 1; }
+unset VERIFIER
+check 401 -K curl-verifier.conf "$URL/"
+check 401 -X POST -K curl-verifier-login.conf "$URL/login"
+rm -f curl-verifier.conf curl-verifier-login.conf
+r 'B=/etc/persistent/utr-enhanced/v05; for f in auth-token auth-secret utr.key; do m=$(stat -c %a "$B/$f"); [ "$m" = 600 ] || { echo "mode 0600 required on $f"; exit 1; }; done'
 check 200 -b cookie90 "$URL/"
 check 200 -b cookie90 "$URL/status"
 check 204 -b cookie90 -X POST -H 'X-UTR-Action: 1' "$URL/logout"
@@ -1313,7 +1348,7 @@ check 404 -K curl-auth.conf -X POST "$URL/action/display30"
 for endpoint in profile30 bench30 device30; do check 400 -K curl-auth.conf -X POST -H 'X-UTR-Action: 1' --data-binary $'!\n!\n' "$URL/action/$endpoint"; done
 check 400 -K curl-auth.conf -X POST -H 'X-UTR-Action: 1' "$URL/action/not-allowed"
 # No actual display or network mutation is performed by the tests.
-r 'set -e; umask 077; T=$(mktemp /tmp/utr30-size.XXXXXX); tar -czf "$T" -C /etc persistent; n=$(wc -c < "$T"); c=$(wc -c < /tmp/system.cfg); rm -f "$T"; echo "Estimated archive + config: $((n+c)) bytes"; [ $((n+c+20000)) -le 350000 ]; cfgmtd -f /tmp/system.cfg -w -p /etc/; V=$(mktemp -d /tmp/utr30-verify.XXXXXX); trap '\''rm -rf "$V"'\'' EXIT; cfgmtd -r -f "$V/system.cfg" -p "$V/"; for f in utr-web.gz utr-gateway-lan status.sh action.sh health09.sh display30.sh tools30.sh; do a=$(sha256sum "/etc/persistent/utr-enhanced/v05/$f" | cut -d" " -f1); b=$(sha256sum "$V/persistent/utr-enhanced/v05/$f" | cut -d" " -f1); [ "$a" = "$b" ]; echo "Verified $f"; done; for f in apply.sh connect20.sh service.sh; do a=$(sha256sum "/etc/persistent/utr-enhanced/v05/$f" | cut -d" " -f1); b=$(sha256sum "$V/persistent/utr-enhanced/v05/$f" | cut -d" " -f1); [ "$a" = "$b" ]; echo "Verified $f"; done; a=$(sha256sum /etc/persistent/utr-enhanced/service.sh | cut -d" " -f1); b=$(sha256sum "$V/persistent/utr-enhanced/service.sh" | cut -d" " -f1); [ "$a" = "$b" ]; echo "Verified top-level service.sh"'
+r 'set -e; umask 077; T=$(mktemp /tmp/utr30-size.XXXXXX); tar -czf "$T" -C /etc persistent; n=$(wc -c < "$T"); c=$(wc -c < /tmp/system.cfg); rm -f "$T"; echo "Estimated archive + config: $((n+c)) bytes"; [ $((n+c+20000)) -le 350000 ]; cfgmtd -f /tmp/system.cfg -w -p /etc/; V=$(mktemp -d /tmp/utr30-verify.XXXXXX); trap '\''rm -rf "$V"'\'' EXIT; cfgmtd -r -f "$V/system.cfg" -p "$V/"; for f in utr-web.gz utr-gateway-lan status.sh action.sh health09.sh display30.sh tools30.sh; do a=$(sha256sum "/etc/persistent/utr-enhanced/v05/$f" | cut -d" " -f1); b=$(sha256sum "$V/persistent/utr-enhanced/v05/$f" | cut -d" " -f1); [ "$a" = "$b" ]; echo "Verified $f"; done; for f in apply.sh connect20.sh service.sh auth-token auth-secret; do a=$(sha256sum "/etc/persistent/utr-enhanced/v05/$f" | cut -d" " -f1); b=$(sha256sum "$V/persistent/utr-enhanced/v05/$f" | cut -d" " -f1); [ "$a" = "$b" ]; echo "Verified $f"; done; for f in auth-token auth-secret utr.key; do m=$(stat -c %a "/etc/persistent/utr-enhanced/v05/$f"); [ "$m" = 600 ] || exit 1; done; a=$(sha256sum /etc/persistent/utr-enhanced/service.sh | cut -d" " -f1); b=$(sha256sum "$V/persistent/utr-enhanced/service.sh" | cut -d" " -f1); [ "$a" = "$b" ]; echo "Verified top-level service.sh"'
 trap - ERR
 if ((RESUME94)); then
     echo 'Restoring saved continuous LCD playlist'

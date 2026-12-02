@@ -97,9 +97,13 @@ with tempfile.TemporaryDirectory() as d:
     script = d / 'restore.sh'
     script.write_text(restore)
     run(['sh', str(script)])
-    assert runtime.read_text() == 'ssh-ed25519 AAAA user@one\nssh-ed25519 BBBB user@two\n'
+    assert runtime.read_text() == 'ssh-ed25519 AAAA user@one\nssh-ed25519 CCCC only-runtime\nssh-ed25519 BBBB user@two\n'
     run(['sh', str(script)])
-    assert runtime.read_text() == 'ssh-ed25519 AAAA user@one\nssh-ed25519 BBBB user@two\n'
+    assert runtime.read_text() == 'ssh-ed25519 AAAA user@one\nssh-ed25519 CCCC only-runtime\nssh-ed25519 BBBB user@two\n'
+    runtime.write_text('ssh-ed25519 CCCC only-runtime\nssh-ed25519 CCCC only-runtime\n')
+    persistent.write_text('ssh-ed25519 BBBB user@two\n')
+    run(['sh', str(script)])
+    assert runtime.read_text() == 'ssh-ed25519 CCCC only-runtime\nssh-ed25519 BBBB user@two\n'
     persistent.write_text('')
     runtime.write_text('ssh-ed25519 CCCC only-runtime\n')
     run(['sh', str(script)])
@@ -141,12 +145,16 @@ with tempfile.TemporaryDirectory() as d:
     v90 = (ROOT / 'web/utr-v90-install.sh').read_text()
     assert 'X-UTR-Auth' in v90 and 'loop90_ok' in v90 and 'patch-service90.py' in v90
     assert 'guard93 apply >/tmp/utr93-guard.log 2>&1 || true' not in (ROOT / 'web/guard93.sh').read_text()
+    token_re = r'''[[ "$TOKEN" =~ ^[A-Za-z0-9+/]{40,100}={0,2}$ || "$TOKEN" =~ ^(s1|p2)\$[0-9a-f]{32}\$[0-9a-f]{64}$ ]]'''
     token = 's1$' + ('ab' * 16) + '$' + ('cd' * 32)
-    check = subprocess.run(['bash', '-c', r'''TOKEN=$1; [[ "$TOKEN" =~ ^[A-Za-z0-9+/]{40,100}={0,2}$ || "$TOKEN" =~ ^s1\$[0-9a-f]{32}\$[0-9a-f]{64}$ ]]''', 'bash', token])
+    check = subprocess.run(['bash', '-c', 'TOKEN=$1; '+token_re, 'bash', token])
     assert check.returncode == 0, token
-    bad_token = subprocess.run(['bash', '-c', r'''TOKEN=$1; [[ "$TOKEN" =~ ^[A-Za-z0-9+/]{40,100}={0,2}$ || "$TOKEN" =~ ^s1\$[0-9a-f]{32}\$[0-9a-f]{64}$ ]]''', 'bash', 's1$not-a-hash'])
+    hashed = 'p2$' + ('ab' * 16) + '$' + ('cd' * 32)
+    assert subprocess.run(['bash', '-c', 'TOKEN=$1; '+token_re, 'bash', hashed]).returncode == 0
+    bad_token = subprocess.run(['bash', '-c', 'TOKEN=$1; '+token_re, 'bash', 's1$not-a-hash'])
     assert bad_token.returncode != 0
     legacy = 'A' * 44
-    assert subprocess.run(['bash', '-c', r'''TOKEN=$1; [[ "$TOKEN" =~ ^[A-Za-z0-9+/]{40,100}={0,2}$ || "$TOKEN" =~ ^s1\$[0-9a-f]{32}\$[0-9a-f]{64}$ ]]''', 'bash', legacy]).returncode == 0
+    assert subprocess.run(['bash', '-c', 'TOKEN=$1; '+token_re, 'bash', legacy]).returncode == 0
+    assert '^(s1|p2)\\$[0-9a-f]{32}\\$[0-9a-f]{64}$' in v90
 
 print('PASS key rebuild, passphrase helper, and early-boot guard')

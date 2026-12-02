@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Read-only real dashboard browser checks; all screenshots are private."""
-import base64, json, subprocess, sys, hashlib, ssl, urllib.request, struct, zlib, time, os
+import base64, json, subprocess, sys, hashlib, ssl, urllib.request, urllib.error, struct, zlib, time, os, re
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 os.umask(0o077)
@@ -8,10 +8,26 @@ OUT=Path(sys.argv[1]).resolve(); OUT.mkdir(parents=True,exist_ok=True)
 URL='https://192.168.29.1:8443'; B='/etc/persistent/utr-enhanced/v05'
 def ssh(s): return subprocess.check_output(['ssh','-o','BatchMode=yes','-T','utr',s],timeout=20)
 cert=ssh(f'cat {B}/utr.crt'); token=ssh(f'cat {B}/auth-token').strip().decode('ascii')
-user,pw=base64.b64decode(token,validate=True).decode().split(':',1)
 ctx=ssl.create_default_context(cadata=cert.decode()); ctx.check_hostname=True
+def login_bearer(stored):
+    if re.fullmatch(r'[A-Za-z0-9+/]{40,100}={0,2}', stored):
+        user,pw=base64.b64decode(stored,validate=True).decode().split(':',1)
+        return stored,user,pw
+    if re.fullmatch(r'(?:s1|p2)\$[0-9a-f]{32}\$[0-9a-f]{64}', stored):
+        pw=os.environ.get('UTR_ADMIN_PASSWORD','')
+        if not pw: raise SystemExit('stored verifier is not a login credential; set UTR_ADMIN_PASSWORD')
+        raw=base64.b64encode(b'admin:'+pw.encode()).decode()
+        return raw,'admin',pw
+    raise SystemExit('invalid auth token')
+bearer,user,pw=login_bearer(token)
+if bearer!=token:
+    try:
+        urllib.request.urlopen(urllib.request.Request(URL+'/',headers={'Authorization':'Basic '+token,'X-UTR-API':'1'}),context=ctx,timeout=20)
+        raise SystemExit('stored verifier authenticated')
+    except urllib.error.HTTPError as exc:
+        if exc.code!=401: raise
 def get(path):
-    with urllib.request.urlopen(urllib.request.Request(URL+path,headers={'Authorization':'Basic '+token,'X-UTR-API':'1'}),context=ctx,timeout=20) as r:return r.read(),dict(r.headers)
+    with urllib.request.urlopen(urllib.request.Request(URL+path,headers={'Authorization':'Basic '+bearer,'X-UTR-API':'1'}),context=ctx,timeout=20) as r:return r.read(),dict(r.headers)
 get('/') # authenticated TLS validation before browser access
 pub=subprocess.check_output(['openssl','x509','-pubkey','-noout'],input=cert)
 der=subprocess.check_output(['openssl','pkey','-pubin','-outform','DER'],input=pub)
