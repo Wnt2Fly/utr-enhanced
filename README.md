@@ -1,6 +1,6 @@
 # UTR-Enhanced
 
-[Buy Me a Coffee](https://buymeacoffee.com/wnt2fly)
+[![Buy me a coffee](https://img.shields.io/badge/Buy%20me%20a%20coffee-FF813F?style=for-the-badge&logo=buy-me-a-coffee&logoColor=black)](https://buymeacoffee.com/wnt2fly)
 
 ## About
 
