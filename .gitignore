@@ -39,3 +39,6 @@ firmware/
 **/*.new
 **/__pycache__/
 **/.DS_Store
+
+# Native configuration backup artifacts
+**/Backup\[*\]
