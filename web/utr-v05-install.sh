@@ -186,6 +186,16 @@ echo $$ > "$P"
 trap 'rm -f "$P"; exit 0' TERM INT
 while true; do
  "$B/apply.sh"
+ # UTR_RC3_BOOT_BEGIN
+ # Drop WAN SSH, 8080 and 8443 before the admin UI listens.
+ if [ -f "$B/health09.sh" ] && grep -q UTR_RC3_GUARD_BEGIN "$B/health09.sh"; then
+  if ! /bin/sh "$B/health09.sh" --guard-only >/tmp/utr93-boot.log 2>&1; then
+   killall utr-web utr-gateway-lan 2>/dev/null || true
+   sleep 5
+   continue
+  fi
+ fi
+ # UTR_RC3_BOOT_END
  # Listener is additionally bound to br-lan; if firewall setup fails, stop it.
  if (iptables -N UTR_V05 2>/dev/null || iptables -L UTR_V05 -n >/dev/null) &&
     (iptables -C UTR_V05 -i br-lan -s 192.168.29.0/24 -j ACCEPT 2>/dev/null || iptables -I UTR_V05 1 -i br-lan -s 192.168.29.0/24 -j ACCEPT) &&

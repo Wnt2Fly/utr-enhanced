@@ -52,5 +52,9 @@ case "${1:-}" in
  --guard-only) guard93 apply; exit $?;;
  --guard-remove) guard93 remove; exit $?;;
 esac
-guard93 apply >/tmp/utr93-guard.log 2>&1 || true
+# A failed drop is not success. Stop the admin listeners instead of leaving them up.
+if ! guard93 apply >/tmp/utr93-guard.log 2>&1; then
+ killall utr-web utr-gateway-lan 2>/dev/null || true
+ exit 1
+fi
 # UTR_RC3_GUARD_END

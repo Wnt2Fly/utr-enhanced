@@ -194,7 +194,22 @@ trap 'rmdir /tmp/utr20-connect-lock' EXIT
 # Native implementation owns mesh settings, connection monitoring and config-save flag.
 # Never launch a second independent wpa_supplicant or disable AP radios.
 if [ -n "$psk" ]; then
- timeout 15 syswrapper.sh utr-api wireless-uplink-connect-64 "$ssid" "$psk" >/dev/null 2>&1
+ ssidf=$(mktemp /tmp/utr20-ssid.XXXXXX) || exit 1
+ sec=$(mktemp /tmp/utr20-psk.XXXXXX) || exit 1
+ run=$(mktemp /tmp/utr20-run.XXXXXX) || exit 1
+ trap 'rm -f "$ssidf" "$sec" "$run"; rmdir /tmp/utr20-connect-lock' EXIT
+ printf '%s' "$ssid" > "$ssidf"
+ printf '%s' "$psk" > "$sec"
+ chmod 600 "$ssidf" "$sec"
+ cat > "$run" <<'EOF'
+#!/bin/sh
+ssid=$(cat "$1") || exit 1
+psk=$(cat "$2") || exit 1
+set -- utr-api wireless-uplink-connect-64 "$ssid" "$psk"
+. /usr/bin/syswrapper.sh
+EOF
+ chmod 700 "$run"
+ timeout 15 "$run" "$ssidf" "$sec" >/dev/null 2>&1
 else
  timeout 15 syswrapper.sh utr-api wireless-uplink-connect-64 "$ssid" >/dev/null 2>&1
 fi
@@ -246,20 +261,8 @@ Path('action.sh').write_text(p.replace(old,new))
 PY2
 # Repair only the existing persistent SSH public keys, not passwords or service configuration.
 cp ../original/apply.sh apply.sh
-cat >> apply.sh <<'SH'
-# Retry key restoration after native initialization; never replace unrelated keys.
-K=/etc/persistent/.ssh/authorized_keys
-if [ -s "$K" ]; then
- umask 077
- mkdir -p /etc/dropbear
- touch /etc/dropbear/authorized_keys
- while IFS= read -r key; do
-  [ -n "$key" ] || continue
-  grep -Fqx "$key" /etc/dropbear/authorized_keys || printf '%s\n' "$key" >> /etc/dropbear/authorized_keys
- done < "$K"
- chmod 600 /etc/dropbear/authorized_keys
-fi
-SH
+python3 "$ROOT/patch-keys90.py" --append-if-missing apply.sh
+python3 "$ROOT/patch-connect20.py" connect20.sh
 for f in status.sh action.sh connect20.sh scan20.sh health09.sh apply.sh; do sh -n "$f"; done
 # Private rollback. Restore only modified app files, not a stale whole router configuration.
 cat > "$REL/rollback.sh" <<'SH'

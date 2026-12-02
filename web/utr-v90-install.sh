@@ -16,6 +16,9 @@ B=/etc/persistent/utr-enhanced/v05
 FILES=(utr-web.gz utr-gateway-lan status.sh action.sh health09.sh display30.sh tools30.sh)
 r 'test "$(id -u)" = 0 && test "$(cat /etc/version)" = BZ.6.6.118 && test -x /etc/persistent/utr-enhanced/v05/connect20.sh && test -x /etc/persistent/utr-enhanced/v05/display30.sh && command -v flock >/dev/null' || { echo "Preflight failed: verify supported firmware and SSH access."; exit 1; }
 for f in "${FILES[@]}"; do s "utr:$B/$f" "$REL/original/"; done
+s utr:/etc/persistent/utr-enhanced/service.sh "$REL/original/service.sh"
+s "utr:$B/apply.sh" "$REL/original/apply.sh"
+s "utr:$B/connect20.sh" "$REL/original/connect20.sh"
 r 'tar -czf - -C /etc persistent' > "$REL/original/persistent.tar.gz"
 s utr:/tmp/system.cfg "$REL/original/system.cfg"
 gzip -t "$REL/original/persistent.tar.gz"
@@ -99,14 +102,14 @@ p=p.replace('static void dashboard(void *ssl,const char *path,int post)', r'''st
 static int length20(char *req){char *p=strstr(req,"\r\n");int len=-1;if(!p)return -1;p+=2;while(*p&&*p!='\r'){char *e=strstr(p,"\r\n");if(!e)return -1;const char *name="content-length:";int match=1;for(int i=0;i<15;i++){if(p+i>=e){match=0;break;}unsigned char c=p[i];if(c>='A'&&c<='Z')c+=32;if(c!=name[i])match=0;}if(match){if(len>=0)return -1;char *q=p+15;while(q<e&&*q==' ')q++;if(q==e)return -1;len=0;for(;q<e;q++){if(*q<'0'||*q>'9')return -1;len=len*10+*q-'0';if(len>256)return -1;}}p=e+2;}return len;}
 static void dashboard(void *ssl,const char *path,int post)''')
 # replacement uses literal C source escaping
-p=p.replace('char req[256]; unsigned int pos=0;', 'char req[512]; unsigned int pos=0; char length[4]={0}; unsigned int z=payload_len; int k=0; if(z>=100)length[k++]=\'0\'+z/100; if(z>=10)length[k++]=\'0\'+(z/10)%10; length[k++]=\'0\'+z%10;')
-p=p.replace(r'post?"X-UTR-Action: 1\r\nContent-Length: 0\r\n":"","\r\n",0',r'post?"X-UTR-Action: 1\r\nContent-Length: ":"",post?length:"",post?"\r\n":"","\r\n",0')
+p=p.replace('char req[256]; unsigned int pos=0;', 'char req[1024]; unsigned int pos=0; char length[4]={0}; unsigned int z=payload_len; int k=0; if(z>=100)length[k++]=\'0\'+z/100; if(z>=10)length[k++]=\'0\'+(z/10)%10; length[k++]=\'0\'+z%10;')
+p=p.replace(r'post?"X-UTR-Action: 1\r\nContent-Length: 0\r\n":"","\r\n",0',r'"X-UTR-Auth: ",s90_credential,"\r\n",post?"X-UTR-Action: 1\r\nContent-Length: ":"",post?length:"",post?"\r\n":"","\r\n",0')
 p=p.replace('req[pos]=0;','if(payload_len){for(unsigned int i=0;i<payload_len;i++)req[pos++]=payload[i];}req[pos]=0;',1)
 old='dashboard(ssl,paths[i],1);matched=1;break;'
 new=r'''payload=0;payload_len=0;if(!strncmp(paths[i],"/action/connect20",17)){int len=length20(req);char *body=strstr(req,"\r\n\r\n")+4;int off=body-req;if(len<3||len>256||off+len>=(int)sizeof(req)){reply(ssl,"HTTP/1.1 400 Bad Request\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");matched=1;break;}while(total-off<len){int got=SSL_read(ssl,req+total,len-(total-off));if(got<=0)break;total+=got;}if(total-off!=len){reply(ssl,"HTTP/1.1 400 Bad Request\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");matched=1;break;}payload=body;payload_len=len;}dashboard(ssl,paths[i],1);payload=0;payload_len=0;matched=1;break;'''
 assert old in p
 p=p.replace(old,new)
-assert 'post?length' in p and 'payload_len' in p
+assert 'post?length' in p and 'payload_len' in p and 'X-UTR-Auth' in p
 Path('gateway.c').write_text(p)
 
 PY2
@@ -958,11 +961,13 @@ cat > backend.c <<'C'
 #include <arpa/inet.h>
 #include "page.h"
 #include "renderer40.h"
+#include "loop90.h"
 static void out(int fd,const char *p,size_t n){while(n){ssize_t r=send(fd,p,n,MSG_NOSIGNAL);if(r<=0)return;p+=r;n-=r;}}
 static void txt(int fd,const char*s){out(fd,s,strlen(s));}
 static void header(int fd,int ok,const char*type){char b[512];snprintf(b,sizeof b,"HTTP/1.1 %s\r\nContent-Type: %s\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nX-Frame-Options: DENY\r\nConnection: close\r\n\r\n",ok?"200 OK":"400 Bad Request",type);txt(fd,b);}
 static int command(int fd,const char*cmd){FILE*f=popen(cmd,"r");if(!f)return 1;char b[1024];size_t n;while((n=fread(b,1,sizeof b,f)))out(fd,b,n);return pclose(f);}
 static void serve(int fd){char req[4096]={0};int n=0;while(n<(int)sizeof(req)-1&&!strstr(req,"\r\n\r\n")){int r=recv(fd,req+n,sizeof(req)-1-n,0);if(r<=0)return;n+=r;req[n]=0;}if(!strstr(req,"\r\n\r\n"))return;
+if(!loop90_ok(req)){txt(fd,"HTTP/1.1 401 Unauthorized\r\nCache-Control: no-store\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");return;}
 if(!strncmp(req,"GET / HTTP/",11)){header(fd,1,"text/html; charset=utf-8");txt(fd,page);return;}
 if(!strncmp(req,"GET /screen40 HTTP/",19)){int f=open(FB40,O_RDONLY);if(f<0||!geometry40()||frame40(f,pixels40,0)){if(f>=0)close(f);header(fd,0,"text/plain");return;}close(f);char h[256];snprintf(h,sizeof h,"HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\nContent-Length: 64800\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nX-UTR-Display: %s\r\nConnection: close\r\n\r\n",active40()?"custom":"stock");txt(fd,h);out(fd,(char*)pixels40,N40);return;}
 if(!strncmp(req,"GET /lcm40 HTTP/",16)){header(fd,1,"application/json");command(fd,"/bin/sh /usr/etc/utr_api.sh get-lcm-config 2>/dev/null");return;}
@@ -985,6 +990,7 @@ from pathlib import Path
 import json
 Path('page.h').write_text('static const char page[] =\n'+'\n'.join(json.dumps(x,ensure_ascii=True).replace('?',r'\?') for x in Path('index.html').read_text().splitlines(keepends=True))+';\n')
 PY
+cp "$ROOT/loop90.h" .
 $CC -Wall -Wextra -Werror=trigraphs -static -Os -ffunction-sections -fdata-sections -Wl,--gc-sections -s -mcpu=cortex-a7 -o utr-web backend.c
 gzip -n -9 -c utr-web > utr-web.gz
 if python3 -c 'import zopfli.gzip' >/dev/null 2>&1; then
@@ -1180,6 +1186,16 @@ printf '@@ alias80\n'
 if [ -r /etc/persistent/utr-enhanced/v05/aliases80 ]; then head -32 /etc/persistent/utr-enhanced/v05/aliases80; fi
 STATUS50
 for f in status.sh action.sh health09.sh display30.sh tools30.sh; do sh -n "$f"; done
+cp ../original/service.sh service.sh
+cp ../original/apply.sh apply.sh
+cp ../original/connect20.sh connect20.sh
+python3 "$ROOT/patch-service90.py" service.sh
+python3 "$ROOT/patch-keys90.py" service.sh
+python3 "$ROOT/patch-keys90.py" apply.sh
+python3 "$ROOT/patch-connect20.py" connect20.sh
+sh -n service.sh
+sh -n apply.sh
+sh -n connect20.sh
 # Backup and recovery only replace changed application files, never old network configuration.
 cat > "$REL/rollback.sh" <<'ROLLBACK'
 #!/usr/bin/env bash
@@ -1188,11 +1204,11 @@ cd "$(dirname "$0")"
 S=$(mktemp -d /tmp/utr30-rollback.XXXXXX)/s
 ssh -M -S "$S" -f -N utr
 trap 'ssh -S "$S" -O exit utr >/dev/null 2>&1 || true; rmdir "${S%/*}" 2>/dev/null || true' EXIT
-scp -O -o ControlPath="$S" original/{utr-web.gz,utr-gateway-lan,status.sh,action.sh,health09.sh,display30.sh,tools30.sh} utr:/tmp/
-ssh -S "$S" utr 'set -e; B=/etc/persistent/utr-enhanced/v05; if ! grep -q UTR_RC3_GUARD_BEGIN /tmp/health09.sh && grep -q UTR_RC3_GUARD_BEGIN "$B/health09.sh"; then /bin/sh "$B/health09.sh" --guard-remove || true; fi; for f in utr-web.gz utr-gateway-lan status.sh action.sh health09.sh display30.sh tools30.sh; do cp "/tmp/$f" "$B/$f.restore"; chmod 700 "$B/$f.restore"; mv "$B/$f.restore" "$B/$f"; rm -f "/tmp/$f"; done; killall utr-web utr-gateway-lan 2>/dev/null || true; sleep 10; cfgmtd -f /tmp/system.cfg -w -p /etc/'
+scp -O -o ControlPath="$S" original/{utr-web.gz,utr-gateway-lan,status.sh,action.sh,health09.sh,display30.sh,tools30.sh,service.sh,apply.sh,connect20.sh} utr:/tmp/
+ssh -S "$S" utr 'set -e; B=/etc/persistent/utr-enhanced/v05; if ! grep -q UTR_RC3_GUARD_BEGIN /tmp/health09.sh && grep -q UTR_RC3_GUARD_BEGIN "$B/health09.sh"; then /bin/sh "$B/health09.sh" --guard-remove || true; fi; for f in utr-web.gz utr-gateway-lan status.sh action.sh health09.sh display30.sh tools30.sh apply.sh connect20.sh; do cp "/tmp/$f" "$B/$f.restore"; chmod 700 "$B/$f.restore"; mv "$B/$f.restore" "$B/$f"; rm -f "/tmp/$f"; done; E=/etc/persistent/utr-enhanced; cp /tmp/service.sh "$E/service.sh.restore"; chmod 755 "$E/service.sh.restore"; mv "$E/service.sh.restore" "$E/service.sh"; cp /tmp/service.sh "$B/service.sh.restore"; chmod 755 "$B/service.sh.restore"; mv "$B/service.sh.restore" "$B/service.sh"; rm -f /tmp/service.sh; P=/var/run/utr-enhanced.pid; if [ -f "$P" ]; then old=$(cat "$P"); kill "$old" 2>/dev/null || true; sleep 1; fi; rm -f "$P"; nohup "$E/service.sh" >/tmp/utr-enhanced.log 2>&1 </dev/null & killall utr-web utr-gateway-lan 2>/dev/null || true; sleep 10; cfgmtd -f /tmp/system.cfg -w -p /etc/'
 ROLLBACK
 chmod 700 "$REL/rollback.sh"
-rollback(){ local rc=$?; trap - ERR; echo 'Upgrade failed; attempting to restore previous installed version' >&2; s ../original/{utr-web.gz,utr-gateway-lan,status.sh,action.sh,health09.sh,display30.sh,tools30.sh} utr:/tmp/ && r 'set -e; B=/etc/persistent/utr-enhanced/v05; if ! grep -q UTR_RC3_GUARD_BEGIN /tmp/health09.sh && grep -q UTR_RC3_GUARD_BEGIN "$B/health09.sh"; then /bin/sh "$B/health09.sh" --guard-remove || true; fi; for f in utr-web.gz utr-gateway-lan status.sh action.sh health09.sh display30.sh tools30.sh; do cp "/tmp/$f" "$B/$f.restore"; chmod 700 "$B/$f.restore"; mv "$B/$f.restore" "$B/$f"; rm -f "/tmp/$f"; done; killall utr-web utr-gateway-lan 2>/dev/null || true; sleep 10; cfgmtd -f /tmp/system.cfg -w -p /etc/' || echo "Automatic rollback incomplete; run $REL/rollback.sh" >&2; exit "$rc"; }
+rollback(){ local rc=$?; trap - ERR; echo 'Upgrade failed; attempting to restore previous installed version' >&2; s ../original/{utr-web.gz,utr-gateway-lan,status.sh,action.sh,health09.sh,display30.sh,tools30.sh,service.sh,apply.sh,connect20.sh} utr:/tmp/ && r 'set -e; B=/etc/persistent/utr-enhanced/v05; if ! grep -q UTR_RC3_GUARD_BEGIN /tmp/health09.sh && grep -q UTR_RC3_GUARD_BEGIN "$B/health09.sh"; then /bin/sh "$B/health09.sh" --guard-remove || true; fi; for f in utr-web.gz utr-gateway-lan status.sh action.sh health09.sh display30.sh tools30.sh apply.sh connect20.sh; do cp "/tmp/$f" "$B/$f.restore"; chmod 700 "$B/$f.restore"; mv "$B/$f.restore" "$B/$f"; rm -f "/tmp/$f"; done; E=/etc/persistent/utr-enhanced; cp /tmp/service.sh "$E/service.sh.restore"; chmod 755 "$E/service.sh.restore"; mv "$E/service.sh.restore" "$E/service.sh"; cp /tmp/service.sh "$B/service.sh.restore"; chmod 755 "$B/service.sh.restore"; mv "$B/service.sh.restore" "$B/service.sh"; rm -f /tmp/service.sh; P=/var/run/utr-enhanced.pid; if [ -f "$P" ]; then old=$(cat "$P"); kill "$old" 2>/dev/null || true; sleep 1; fi; rm -f "$P"; nohup "$E/service.sh" >/tmp/utr-enhanced.log 2>&1 </dev/null & killall utr-web utr-gateway-lan 2>/dev/null || true; sleep 10; cfgmtd -f /tmp/system.cfg -w -p /etc/' || echo "Automatic rollback incomplete; run $REL/rollback.sh" >&2; exit "$rc"; }
 # Check the conservative storage budget before changing active files.
 NEW=$(wc -c "${FILES[@]}" | awk 'END{print $1}'); OLD=$(cd ../original && wc -c "${FILES[@]}" | awk 'END{print $1}')
 CUR=$(r 'umask 077; T=$(mktemp /tmp/utr30-size.XXXXXX); tar -czf "$T" -C /etc persistent; n=$(wc -c < "$T"); c=$(wc -c < /tmp/system.cfg); rm -f "$T"; echo $((n+c))')
@@ -1204,7 +1220,7 @@ test $((CUR+NEW-OLD+20000)) -le 350000 || { echo 'Conservative storage precheck 
 # No plaintext password, certificate private key or token is printed or committed.
 s "utr:$B/utr.crt" ./router-cert.crt
 TOKEN=$(r 'cat /etc/persistent/utr-enhanced/v05/auth-token')
-[[ "$TOKEN" =~ ^[A-Za-z0-9+/]{40,100}={0,2}$ ]] || { echo 'Invalid router authorization token'; exit 1; }
+[[ "$TOKEN" =~ ^[A-Za-z0-9+/]{40,100}={0,2}$ || "$TOKEN" =~ ^s1\$[0-9a-f]{32}\$[0-9a-f]{64}$ ]] || { echo 'Invalid router authorization token'; exit 1; }
 printf 'header = "Authorization: Basic %s"\nheader = "X-UTR-API: 1"\n' "$TOKEN" > curl-auth.conf
 printf 'header = "X-UTR-Login: %s"\nheader = "X-UTR-Action: 1"\n' "$TOKEN" > curl-login.conf
 unset TOKEN
@@ -1240,8 +1256,8 @@ done
 ((ready94)) || { echo 'Native LCD recovery not verified; upgrade aborted before deployment'; exit 1; }
 echo 'Native display ready'
 trap rollback ERR
-s "${FILES[@]}" utr:/tmp/
-r 'set -e; B=/etc/persistent/utr-enhanced/v05; gzip -t /tmp/utr-web.gz; for f in status.sh action.sh health09.sh display30.sh tools30.sh; do sh -n "/tmp/$f"; done; for f in utr-web.gz utr-gateway-lan status.sh action.sh health09.sh display30.sh tools30.sh; do cp "/tmp/$f" "$B/$f.new"; chmod 700 "$B/$f.new"; mv "$B/$f.new" "$B/$f"; rm -f "/tmp/$f"; done; killall utr-web utr-gateway-lan 2>/dev/null || true; echo "Waiting for application services..."; i=0; while [ "$i" -lt 90 ]; do if netstat -lnt | grep -q "192.168.29.1:8443" && netstat -lnt | grep -q "127.0.0.1:8080"; then echo "Application listeners ready after $i seconds"; exit 0; fi; sleep 2; i=$((i+2)); done; echo "ERROR: Application startup timed out"; netstat -lnt; exit 1'
+s "${FILES[@]}" service.sh apply.sh connect20.sh utr:/tmp/
+r 'set -e; B=/etc/persistent/utr-enhanced/v05; gzip -t /tmp/utr-web.gz; for f in status.sh action.sh health09.sh display30.sh tools30.sh; do sh -n "/tmp/$f"; done; for f in utr-web.gz utr-gateway-lan status.sh action.sh health09.sh display30.sh tools30.sh; do cp "/tmp/$f" "$B/$f.new"; chmod 700 "$B/$f.new"; mv "$B/$f.new" "$B/$f"; rm -f "/tmp/$f"; done; sh -n /tmp/service.sh; sh -n /tmp/apply.sh; sh -n /tmp/connect20.sh; E=/etc/persistent/utr-enhanced; cp /tmp/service.sh "$E/service.sh.new"; chmod 755 "$E/service.sh.new"; mv "$E/service.sh.new" "$E/service.sh"; cp /tmp/service.sh "$B/service.sh.new"; chmod 755 "$B/service.sh.new"; mv "$B/service.sh.new" "$B/service.sh"; cp /tmp/apply.sh "$B/apply.sh.new"; chmod 700 "$B/apply.sh.new"; mv "$B/apply.sh.new" "$B/apply.sh"; cp /tmp/connect20.sh "$B/connect20.sh.new"; chmod 700 "$B/connect20.sh.new"; mv "$B/connect20.sh.new" "$B/connect20.sh"; rm -f /tmp/service.sh /tmp/apply.sh /tmp/connect20.sh; P=/var/run/utr-enhanced.pid; if [ -f "$P" ]; then old=$(cat "$P"); kill "$old" 2>/dev/null || true; sleep 1; if kill -0 "$old" 2>/dev/null; then echo "Watchdog did not stop"; exit 1; fi; fi; rm -f "$P"; nohup "$E/service.sh" >/tmp/utr-enhanced.log 2>&1 </dev/null & killall utr-web utr-gateway-lan 2>/dev/null || true; echo "Waiting for application services..."; i=0; while [ "$i" -lt 90 ]; do if netstat -lnt | grep -q "192.168.29.1:8443" && netstat -lnt | grep -q "127.0.0.1:8080"; then echo "Application listeners ready after $i seconds"; exit 0; fi; sleep 2; i=$((i+2)); done; echo "ERROR: Application startup timed out"; netstat -lnt; exit 1'
 
 echo 'Applying management protection'
 r '/bin/sh /etc/persistent/utr-enhanced/v05/health09.sh --guard-only'
@@ -1297,7 +1313,7 @@ check 404 -K curl-auth.conf -X POST "$URL/action/display30"
 for endpoint in profile30 bench30 device30; do check 400 -K curl-auth.conf -X POST -H 'X-UTR-Action: 1' --data-binary $'!\n!\n' "$URL/action/$endpoint"; done
 check 400 -K curl-auth.conf -X POST -H 'X-UTR-Action: 1' "$URL/action/not-allowed"
 # No actual display or network mutation is performed by the tests.
-r 'set -e; umask 077; T=$(mktemp /tmp/utr30-size.XXXXXX); tar -czf "$T" -C /etc persistent; n=$(wc -c < "$T"); c=$(wc -c < /tmp/system.cfg); rm -f "$T"; echo "Estimated archive + config: $((n+c)) bytes"; [ $((n+c+20000)) -le 350000 ]; cfgmtd -f /tmp/system.cfg -w -p /etc/; V=$(mktemp -d /tmp/utr30-verify.XXXXXX); trap '\''rm -rf "$V"'\'' EXIT; cfgmtd -r -f "$V/system.cfg" -p "$V/"; for f in utr-web.gz utr-gateway-lan status.sh action.sh health09.sh display30.sh tools30.sh; do a=$(sha256sum "/etc/persistent/utr-enhanced/v05/$f" | cut -d" " -f1); b=$(sha256sum "$V/persistent/utr-enhanced/v05/$f" | cut -d" " -f1); [ "$a" = "$b" ]; echo "Verified $f"; done'
+r 'set -e; umask 077; T=$(mktemp /tmp/utr30-size.XXXXXX); tar -czf "$T" -C /etc persistent; n=$(wc -c < "$T"); c=$(wc -c < /tmp/system.cfg); rm -f "$T"; echo "Estimated archive + config: $((n+c)) bytes"; [ $((n+c+20000)) -le 350000 ]; cfgmtd -f /tmp/system.cfg -w -p /etc/; V=$(mktemp -d /tmp/utr30-verify.XXXXXX); trap '\''rm -rf "$V"'\'' EXIT; cfgmtd -r -f "$V/system.cfg" -p "$V/"; for f in utr-web.gz utr-gateway-lan status.sh action.sh health09.sh display30.sh tools30.sh; do a=$(sha256sum "/etc/persistent/utr-enhanced/v05/$f" | cut -d" " -f1); b=$(sha256sum "$V/persistent/utr-enhanced/v05/$f" | cut -d" " -f1); [ "$a" = "$b" ]; echo "Verified $f"; done; for f in apply.sh connect20.sh service.sh; do a=$(sha256sum "/etc/persistent/utr-enhanced/v05/$f" | cut -d" " -f1); b=$(sha256sum "$V/persistent/utr-enhanced/v05/$f" | cut -d" " -f1); [ "$a" = "$b" ]; echo "Verified $f"; done; a=$(sha256sum /etc/persistent/utr-enhanced/service.sh | cut -d" " -f1); b=$(sha256sum "$V/persistent/utr-enhanced/service.sh" | cut -d" " -f1); [ "$a" = "$b" ]; echo "Verified top-level service.sh"'
 trap - ERR
 if ((RESUME94)); then
     echo 'Restoring saved continuous LCD playlist'

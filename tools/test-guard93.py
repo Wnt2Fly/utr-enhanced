@@ -29,7 +29,7 @@ elif op=='-F':s[c]=[]
 elif op=='-X':del s[c]
 else:sys.exit(2)
 p.write_text(json.dumps(s))
-''');mock.chmod(0o755);(Path(d)/'ip6tables').symlink_to(mock)
+''');mock.chmod(0o755);(Path(d)/'ip6tables').symlink_to(mock);(Path(d)/'empty').mkdir()
  # Source only the guard, with a controlled mock PATH, not the production PATH.
  script=ROOT/'web/guard93.sh'; env=dict(os.environ,PATH=d+':'+os.environ['PATH'],MOCKDIR=d)
  def run(mode,expected=0):
@@ -47,3 +47,9 @@ p.write_text(json.dumps(s))
  for n in ['iptables','ip6tables']:
   state=json.loads((Path(d)/(n+'.json')).read_text());assert state=={'INPUT':['-i eth0 -j ACCEPT']}
  print('PASS unrelated INPUT rules preserved; idempotent patch and shell syntax')
+ text=(ROOT/'web/guard93.sh').read_text()
+ assert 'guard93 apply >/tmp/utr93-guard.log 2>&1 || true' not in text
+ assert 'killall utr-web utr-gateway-lan' in text
+ bare=subprocess.run(['/bin/sh',str(script)],env=dict(os.environ,PATH=str(Path(d)/'empty')),capture_output=True,text=True)
+ assert bare.returncode!=0,(bare.returncode,bare.stdout,bare.stderr)
+ print('PASS failed guard apply stops the admin UI and returns failure')
