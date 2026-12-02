@@ -118,8 +118,12 @@ static void dashboard(void *ssl) {
     close(fd);
 }
 
+/* SIGALRM must not terminate the process. alarm() is only a per-request deadline. */
+static void on_alarm(int n){(void)n;}
+
 void _start(void) {
     signal(13,(void *)1);
+    signal(14,(void *)on_alarm);
 
     lib=dlopen("/usr/lib/libssl.so.1.1",2);
     if(!lib) exit(1);
@@ -181,6 +185,7 @@ void _start(void) {
     puts("UTR Enhanced authenticated HTTPS gateway ready");
 
     while(1) {
+        signal(14,(void *)on_alarm);
         int fd=accept(server,0,0);
         if(fd<0) continue;
 

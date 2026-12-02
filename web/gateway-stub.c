@@ -20,3 +20,6 @@ char *strchr(const char *a,int b){return 0;}
 void *signal(int n,void *p){return 0;}
 void *memcpy(void *d,const void *s,unsigned int n){return d;}
 void *memset(void *d,int c,unsigned int n){return d;}
+int unlink(const char *p){return -1;}
+int rename(const char *a,const char *b){return -1;}
+int chmod(const char *p,unsigned int m){return -1;}

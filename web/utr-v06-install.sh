@@ -2,6 +2,7 @@
 set -Eeuo pipefail
 umask 077
 cd "$HOME/utr-enhanced/web"
+ROOT=$PWD
 REL="$PWD/releases/v06-$(date +%Y%m%d-%H%M%S)"
 mkdir -p "$REL/original" "$REL/build"
 SOCK="$REL/ssh.sock"
@@ -65,26 +66,9 @@ gzip -9 -c utr-web > utr-web.gz
 cp ../original/status.sh status.sh
 printf '\nprintf "@@ arp\\n"; cat /proc/net/arp\n' >> status.sh
 sh -n status.sh
-# Preserve watchdog implementation; repair the volatile Dropbear key path at startup.
-python3 - <<'PY2'
-from pathlib import Path
-p=Path('../original/service.sh').read_text()
-assert p.startswith('#!/bin/sh\n')
-fix='''# Restore persistent developer public keys to Dropbear's runtime location.
-K=/etc/persistent/.ssh/authorized_keys
-if [ -s "$K" ]; then
- mkdir -p /etc/dropbear
- umask 077
- touch /etc/dropbear/authorized_keys
- while IFS= read -r key; do
-  [ -n "$key" ] || continue
-  grep -Fqx "$key" /etc/dropbear/authorized_keys || printf '%s\\n' "$key" >> /etc/dropbear/authorized_keys
- done < "$K"
- chmod 600 /etc/dropbear/authorized_keys
-fi
-'''
-Path('service.sh').write_text(p.replace('#!/bin/sh\n','#!/bin/sh\n'+fix,1))
-PY2
+# Preserve watchdog implementation; rebuild the volatile Dropbear key path at startup.
+cp ../original/service.sh service.sh
+python3 "$ROOT/patch-keys90.py" --prepend-if-missing service.sh
 sh -n service.sh
 cat > "$REL/rollback.sh" <<'SH'
 #!/usr/bin/env bash

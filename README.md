@@ -40,7 +40,7 @@ UTR Enhanced is an independent, unofficial software add-on. It runs on the devic
 - No external cloud service is required by the local dashboard itself. Native services may still require Internet access.
 
 - Dedicated login and logout, random RAM-only session cookies, eight-hour absolute expiry and login throttling. Password changes invalidate existing sessions. Basic API access requires `X-UTR-API: 1`.
-- Management firewall reconciliation for IPv4 and IPv6, including duplicate rule cleanup. Continuous protection during early boot is not established.
+- Management firewall reconciliation for IPv4 and IPv6, including duplicate rule cleanup. The v0.5 watchdog applies the WAN drop for SSH, 8080 and 8443 before the admin UI listens, and a failed drop stops those listeners. The timing of that window has not been rechecked on hardware.
 - Automatic native LCD handover in the developer upgrade installer; optional experimental custom LCD startup after reboot, off by default.
 - Compressed ARM backend, explicit flash save with a 20,000-byte reserve and selected-file readback verification.
 - Precompiled CLI trial/commit/removal tooling for stock devices; no compiler required for installation. Portable upgrades and repair are not included.
@@ -196,7 +196,7 @@ Browser → LAN HTTPS gateway → loopback native HTTP backend → validated ope
 - The RC4 developer upgrade installer performs native LCD handover automatically; restore stock before official firmware upgrades. If custom mode misbehaves, use Restore stock; if necessary use the verified SSH recovery path. Do not rely on the web interface as your only recovery mechanism.
 - The installer prints a local `rollback.sh` path to restore changed application files. This is not a full factory restore or a guarantee of recovery from every failure. Experimental clean-device removal is documented for installations owned by the new stock installer; legacy installations are intentionally refused. Fresh-stock removal hardware validation is outstanding.
 - Never expose the dashboard or SSH to the public Internet. Listener binding and the existing firewall are not substitutes for independent WAN/IPv6 isolation testing.
-- Use a unique strong web password. The current Basic-auth token is reversibly encoded, not a password hash; local credential handling and the native TLS implementation require security review.
+- Use a unique strong web password. The on-disk login secret is a salted SHA-256 of the bearer the browser already sends. The file is still a bearer for local programs, and a failed rewrite leaves the previous token unchanged. Local credential handling and the native TLS implementation still need review.
 - Do not upload raw config, VPN profiles, private keys, firmware dumps, auth tokens or unredacted diagnostic files to issues or GitHub.
 
 ## Roadmap
