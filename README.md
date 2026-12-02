@@ -55,3 +55,14 @@ Only installations created by this stock installer are eligible. This does not u
 ## Limitations
 
 Fresh trial, commit and removal have not been validated on physical hardware. The RC4 upgrade on the development router is validated separately. There is no portable upgrade or repair command in this candidate. Existing development installs should continue using their existing upgrade tooling. The current script retains the conservative 350000-byte estimate including a 20000-byte reserve. Initial installation and removal need separate hardware testing before release. No public binary distribution is included.
+
+
+## Support the project
+
+UTR Enhanced is a free, independent, open-source project.
+If you enjoy using it and would like to support continued
+development, testing and documentation, consider buying me a coffee.
+
+<a href="https://www.buymeacoffee.com/wnt2fly"><img src="https://cdn.buymeacoffee.com/buttons/default-orange.png" alt="Buy Me a Coffee" height="35"></a>
+
+Stars, feedback, bug reports and contributions are equally appreciated.
