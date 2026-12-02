@@ -37,6 +37,12 @@ with sync_playwright() as p:
             result(label+' initial telemetry ready',True)
         except Exception:
             result(label+' initial telemetry ready',False)
+        if page.locator('#topVpn80').count():
+            result(label+' Teleport state populated',page.locator('#topVpn80').inner_text() in ('Connected','Connecting','Disconnected','Unavailable'))
+            result(label+' Teleport status consistent',page.locator('#topVpn80').inner_text()==page.locator('#stVPN').inner_text()==page.locator('#displayVpn80').text_content())
+            if label=='mobile':
+                page.locator('#mobileNav80').click(); result('mobile menu collapses',not page.locator('#nav').is_visible())
+                page.locator('#mobileNav80').click(); result('mobile menu expands',page.locator('#nav').is_visible())
         for name in PAGES:
             slug=name.lower().replace(' ','-'); start=len(errors)
             try:
@@ -46,6 +52,8 @@ with sync_playwright() as p:
                 result(label+' '+name+' navigation',page.locator('#heading').inner_text()==name and page.locator('[data-page]:visible').count()==1)
                 result(label+' '+name+' document width',page.evaluate('document.documentElement.scrollWidth <= innerWidth + 2'))
                 result(label+' '+name+' no JS exception',len(errors)==start)
+                if name=='Wireless' and page.locator('#aliasForm80').count(): result(label+' client label form visible',page.locator('#aliasForm80').is_visible())
+                if name=='Display' and page.locator('#displayVpn80').count(): result(label+' display Teleport state visible',page.locator('#displayVpn80').is_visible() and page.locator('#displayVpn80').inner_text() in ('Connected','Connecting','Disconnected','Unavailable'))
                 page.screenshot(path=str(OUT/f'{label}-{slug}.png'),full_page=True,timeout=20000)
             except Exception:result(label+' '+name+' capture/navigation',False)
         result(label+' no server 5xx',not failed);result(label+' no page exceptions',not errors);result(label+' no blocked external/mutating requests',not blocked)
