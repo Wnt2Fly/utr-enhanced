@@ -42,3 +42,7 @@ firmware/
 
 # Native configuration backup artifacts
 **/Backup\[*\]
+
+# Private hardware research and diagnostics
+web/display-dev/
+web/native-dev/
