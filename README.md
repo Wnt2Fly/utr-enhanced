@@ -1,6 +1,116 @@
-# UTR Enhanced — RC4 command-line installation candidate
+# UTR Enhanced
 
-Unofficial, experimental add-on for the UniFi Travel Router. This is a **developer-review installer**, not a public-ready binary release. It targets only stock BZ.6.6.118, the observed cfg partition layout, and LAN 192.168.29.1/24. Do not use on a production router or an existing UTR Enhanced installation. No factory reset is required or recommended.
+**A local web dashboard and custom LCD experience for the UniFi Travel Router, running alongside its original firmware.**
+
+[Download 9.0 Public Beta 1](https://github.com/Wnt2Fly/utr-enhanced/releases/tag/v9.0-beta1) · [Installation](#requirements) · [Display Studio](#display-studio) · [Recovery and security](#recovery-and-security)
+
+> [!WARNING]
+> **Experimental public beta — spare hardware only.** RC4 passed 59 integration and 107 browser checks after reboot on one development router. Fresh stock installation and removal are not hardware-validated. Root SSH and persistent configuration changes are required. Do not install on a router you depend on for travel, work or emergency connectivity. Keep a private backup and independent recovery access.
+
+![Overall status dashboard 7.9; network identifiers redacted](docs/images/overall-status-v79.png)
+
+*Actual 7.9 desktop capture; network identifiers redacted. Some sampled metrics had not populated yet.*
+
+<details>
+<summary>Mobile dashboard</summary>
+
+<img src="docs/images/mobile-overall-status-v79.png" width="360" alt="Mobile overall status dashboard">
+
+</details>
+
+## Why this exists
+
+The UniFi Travel Router is a compact way to take your network and VPN connectivity with you. UTR Enhanced began as an experiment to bring more local visibility and control to that hardware without giving up the native UniFi experience. The goal is an offline-capable, browser-based interface inspired by the convenience of traditional router administration pages, plus a customizable physical LCD.
+
+## What it is — and what it is not
+
+UTR Enhanced is an independent, unofficial software add-on. It runs on the device alongside Ubiquiti's existing firmware and uses its native services where practical. It installs a small native application and HTTPS gateway, supporting scripts and persistent configuration. It does **not** flash a replacement kernel or bootloader. It does write to the router's persistent configuration storage, so it is not a risk-free or read-only modification.
+
+- Not OpenWrt, DD-WRT, a firmware image, a UniFi controller, or a replacement for the UniFi mobile app.
+- Not a Ubiquiti product, endorsement, or supported extension. Compatibility with future firmware is not guaranteed.
+- Not a VPN service. Existing native Teleport, WireGuard and OpenVPN facilities remain responsible for VPN connectivity.
+- Not an attempt to bypass captive portal payment, device limits, access policies or provider terms.
+- Not a finished general-purpose router management platform. Some pages expose diagnostics rather than editable configuration.
+- No external cloud service is required by the local dashboard itself. Native services may still require Internet access.
+
+## What's new in 9.0 Public Beta 1 (RC4)
+
+- Dedicated login and logout, random RAM-only session cookies, eight-hour absolute expiry and login throttling. Password changes invalidate existing sessions. Basic API access requires `X-UTR-API: 1`.
+- Management firewall reconciliation for IPv4 and IPv6, including duplicate rule cleanup. Continuous protection during early boot is not established.
+- Automatic native LCD handover in the developer upgrade installer; optional experimental custom LCD startup after reboot, off by default.
+- Compressed ARM backend, explicit flash save with a 20,000-byte reserve and selected-file readback verification.
+- Precompiled CLI trial/commit/removal tooling for stock devices; no compiler required for installation. Portable upgrades and repair are not included.
+
+## Features
+
+| Area | Available in the development lineage |
+|---|---|
+| Overall status | Uplink, VPN, wireless clients, traffic, firmware, uptime, CPU and memory |
+| Monitoring | CPU, RAM and bandwidth history; interface counters; radio and routing diagnostics |
+| Wireless | Hidden SSID controls; client list; cached scan and native connection controls |
+| Travel | Uplink connection, captive portal detection controls and browser-session usage estimates |
+| VPN | Native profile discovery, selection and restricted inactive-profile management; Teleport status and recovery controls |
+| Diagnostics | Ping, DNS and interface information; router-originated iperf3 tests against a private server |
+| Display Studio | Real framebuffer mirror; custom screen rotation, ordering, duration and solid color/gradient backgrounds; native display settings |
+| Administration | Local HTTPS authentication, maintenance controls, diagnostic exports and flash save |
+| Installer | SSH-based precompiled runtime trial and commit; developer upgrades, preflight checks, private backups and flash readback |
+
+Feature presence is not proof that every native operation works on every firmware. See the validation section below.
+
+## Display Studio
+
+The standard UTR development unit exposes an ST7789 LCD framebuffer: 135 × 240 pixels, 16-bit RGB565, 270 bytes per row (64,800 bytes per frame). Direct reading and temporary custom rendering have been demonstrated on physical hardware. The renderer uses compact graphics and antialiased font assets rather than a large runtime graphics stack.
+
+![Display Studio 7.9, SSID redacted](docs/images/display-studio-v79.png)
+
+![Eight real LCD captures in preview mode](docs/images/lcd-gallery-v79.png)
+
+*Actual 7.9 screenshots; network and VPN site names redacted.*
+
+Custom screens include network, traffic, system, VPN, clock, branding, route and memory views. Select which screens are shown, their order and the dwell time for each. Pure black is the default custom background; solid colors and gradients are optional.
+
+### Individual LCD screens
+
+| Network | Traffic | System | VPN |
+|---|---|---|---|
+| ![Network](docs/images/lcd-network-v79.png) | ![Traffic](docs/images/lcd-traffic-v79.png) | ![System](docs/images/lcd-system-v79.png) | ![VPN](docs/images/lcd-vpn-v79.png) |
+| **Clock** | **Branding** | **Route** | **Memory** |
+| ![Clock](docs/images/lcd-clock-v79.png) | ![Branding](docs/images/lcd-branding-v79.png) | ![Route](docs/images/lcd-route-v79.png) | ![Memory](docs/images/lcd-memory-v79.png) |
+
+Continuous rendering is opt-in. Save & Apply starts the playlist; explicit flash save retains settings. Stock mode is the default on reboot unless the experimental boot option is enabled and saved. Native motion/timeout behavior is suspended during custom rendering. The heartbeat watchdog attempts to return to stock if the renderer fails.
+
+## Administration
+
+![Administration 7.9](docs/images/administration-v79.png)
+
+<details>
+<summary>Earlier development screenshots (v4)</summary>
+
+![Overall status v4](docs/images/overall-status-v4.png)
+
+![Display Studio v4](docs/images/display-studio-v4.png)
+
+<img src="docs/images/lcd-branding-v4.png" width="135" alt="LCD branding v4">
+
+</details>
+
+## Compatibility
+
+| Device / environment | Status |
+|---|---|
+| Standard UniFi Travel Router, BZ.6.6.118 | Tested development hardware; fresh-stock path unverified |
+| Other firmware, UTR-LR and other UniFi devices | Unsupported; do not install |
+| Linux / macOS | Intended CLI hosts; macOS untested |
+| Ubuntu 24.04 / WSL2 | Developer build and testing environment |
+
+## Prerequisite: SSH access on stock firmware
+
+UTR Enhanced requires legitimate root-equivalent SSH access. Some UniFi mobile app versions hide or omit Device Authentication / SSH settings. An older Android app may be necessary to enable SSH. The development notes identify UniFi Android **10.33.2** as the version used; this is not a guarantee for every firmware or mobile OS. The exact app build and menu wording should be independently checked before public release.
+
+1. On a trusted Android device, use an older signed UniFi app build if the current app does not expose SSH. Verify its provenance and signing identity; do not install an untrusted modified APK. This is an app downgrade, not a router firmware downgrade. Avoid using outdated apps for routine administration afterward.
+2. Select the Travel Router in the app, open Device Authentication (wording may vary), enable SSH and choose a strong unique password.
+3. Reboot if required and connect locally to the router. Confirm the router's host key and test `ssh ui@192.168.29.1`, then `id -u` (expected `0`). Configure a dedicated SSH key and the `utr` alias as described below. Never disable host-key verification or expose SSH to the WAN.
+4. Return to a supported current app after setup if possible, and verify SSH still works. iOS alternatives and other app builds are not validated by this project.
 
 ## Requirements
 
@@ -16,16 +126,25 @@ Host utr
 
 Verify the router host key independently before trusting it. If the installed SSH server requires older algorithms, use narrowly scoped options for this alias only after checking the host key. Verify `ssh -o BatchMode=yes utr id -u` returns `0`. Use `export UTR_TARGET=other-alias` if necessary. Password prompting is intentionally not supported by this candidate.
 
-## Prepare the runtime (maintainer only)
+## Download and verify the public beta
 
-On the existing RC4 development machine, with the known-working RC4 router connected, run:
+Download the [runtime archive](https://github.com/Wnt2Fly/utr-enhanced/releases/download/v9.0-beta1/utr-enhanced-beta1.tar.gz) and [SHA256SUMS](https://github.com/Wnt2Fly/utr-enhanced/releases/download/v9.0-beta1/SHA256SUMS) from the [release page](https://github.com/Wnt2Fly/utr-enhanced/releases/tag/v9.0-beta1). In the download directory:
 
 ```bash
-cd ~/utr-enhanced
-./tools/release90.sh "$HOME/utr-release-artifacts/utr-90-rc4-cli-runtime"
+# Linux (verify the runtime entry only)
+grep '  utr-enhanced-beta1.tar.gz$' SHA256SUMS | sha256sum -c -
+# macOS alternative
+# grep '  utr-enhanced-beta1.tar.gz$' SHA256SUMS | shasum -a 256 -c -
 ```
 
-This exports 13 allowlisted application files and SHA256SUMS, not credentials, VPN settings, certificates or native firmware. Inspect the output privately for provenance and embedded device data. Copy the exported directory next to `install.sh` as `runtime/`. The ZIP does not contain compiled binaries; the export needs to be run on Office. Before public redistribution, resolve static glibc/LGPL and all other dependency licensing/source obligations. A checksum manifest verifies integrity, not publisher identity.
+After a successful checksum check:
+
+```bash
+tar -xzf utr-enhanced-beta1.tar.gz
+cd utr-enhanced-beta1
+```
+
+The archive includes the precompiled RC4 runtime. See `RELINK.md` and `licenses/` inside it for source and licensing information.
 
 ## On a separate stock test router
 
@@ -52,17 +171,40 @@ This writes flash and checks readback. It refuses existing cron configurations r
 
 Only installations created by this stock installer are eligible. This does not uninstall older developer installs. It preserves unrelated cron entries or refuses conflicts. It does not automatically restore the entire native configuration or revert settings you changed while using the app. If removal fails, preserve the private backup and inspect before retrying. Do not restore another router's backup.
 
+
 ## Limitations
 
-Fresh trial, commit and removal have not been validated on physical hardware. The RC4 upgrade on the development router is validated separately. There is no portable upgrade or repair command in this candidate. Existing development installs should continue using their existing upgrade tooling. The current script retains the conservative 350000-byte estimate including a 20000-byte reserve. Initial installation and removal need separate hardware testing before release. No public binary distribution is included.
+Fresh trial, commit and removal have not been validated on physical hardware. The RC4 upgrade on the development router is validated separately. There is no portable upgrade or repair command in this candidate. Existing development installs should continue using their existing upgrade tooling. The current script retains the conservative 350000-byte estimate including a 20000-byte reserve. Initial installation and removal still need separate hardware testing; use only on a spare router.
 
+## Developer installation and validation
 
-## Support the project
+Existing compatible developer installations use the Git-tracked developer upgrade tooling, not the public stock installer. See [development toolkit](docs/TOOLKIT.md), [RC4 notes](docs/RC4.md) and [stock installation notes](docs/STOCK-INSTALL-90.md). Do not run archived installers sequentially on stock hardware. Developer builds require the ARM GNU cross-compiler and development dependencies. Verify host keys and maintain a private recovery backup.
 
-UTR Enhanced is a free, independent, open-source project.
-If you enjoy using it and would like to support continued
-development, testing and documentation, consider buying me a coffee.
+On December 2, 2026, RC4 passed 59 integration and 107 browser checks after reboot on BZ.6.6.118. The maintainer also reported passing controlled functional and external WAN tests. The first post-reboot HTTPS test failed transiently; a subsequent full run passed. These checks overlap, are not a security audit, and do not establish compatibility with other devices. Fresh trial/commit/removal, modified-library relinking and early-boot firewall protection remain unverified.
 
-<a href="https://www.buymeacoffee.com/wnt2fly"><img src="https://cdn.buymeacoffee.com/buttons/default-orange.png" alt="Buy Me a Coffee" height="35"></a>
+## Architecture and storage
 
-Stars, feedback, bug reports and contributions are equally appreciated.
+Browser → LAN HTTPS gateway → loopback native HTTP backend → validated operations / stock services. The physical LCD renderer and watchdog run locally. The current implementation uses a native ARM application, stock shell tools and a gateway adapted to the router's native TLS libraries. This is not an audited security boundary. A conservative installer budget of 350,000 bytes includes a 20,000-byte reserve; the actual usable capacity of each redundant configuration slot is not established. Never treat nominal flash capacity as guaranteed free space.
+
+## Recovery and security
+
+- Keep the installer-generated `releases/.../original` directory offline and private. It contains sensitive configuration, credentials and potentially private keys.
+- The RC4 developer upgrade installer performs native LCD handover automatically; restore stock before official firmware upgrades. If custom mode misbehaves, use Restore stock; if necessary use the verified SSH recovery path. Do not rely on the web interface as your only recovery mechanism.
+- The installer prints a local `rollback.sh` path to restore changed application files. This is not a full factory restore or a guarantee of recovery from every failure. Experimental clean-device removal is documented for installations owned by the new stock installer; legacy installations are intentionally refused. Fresh-stock removal hardware validation is outstanding.
+- Never expose the dashboard or SSH to the public Internet. Listener binding and the existing firewall are not substitutes for independent WAN/IPv6 isolation testing.
+- Use a unique strong web password. The current Basic-auth token is reversibly encoded, not a password hash; local credential handling and the native TLS implementation require security review.
+- Do not upload raw config, VPN profiles, private keys, firmware dumps, auth tokens or unredacted diagnostic files to issues or GitHub.
+
+## Roadmap
+
+Not yet implemented or fully validated: fresh stock installation and removal, portable upgrades and repair, full restorable backups, persistent SSH password and key management, LAN/DHCP/DNS editing, DHCP reservations, SSID/password editing, advanced radio settings, VPN importing, firewall and port-forwarding controls, QoS/SQM, timed network rollback, boot acceleration, UTR-LR support, and experimental persistent custom display startup with native power behavior. Client naming is available in RC4.
+
+## Contributing and reporting issues
+
+For now, feedback and controlled testing are more useful than broad installations. Include model, firmware, UTR Enhanced version, exact steps, expected/observed behavior and a sanitized test report. Screenshots should have SSIDs, site names, addresses, MACs and credentials removed. Report suspected security defects privately to the maintainer rather than publishing exploit details. A public security reporting channel and contribution policy should be established before wider release.
+
+## License and affiliation
+
+Independent community project, not affiliated with or endorsed by Ubiquiti. UniFi, Teleport and Ubiquiti are names of their respective owner. Original firmware and native binaries remain subject to their respective terms. Original project code is offered under [MIT](LICENSE); see [third-party notices](THIRD-PARTY-NOTICES.md), [security policy](SECURITY.md) and [contributing](CONTRIBUTING.md). Do not redistribute proprietary firmware or private configuration.
+
+The [release page](https://github.com/Wnt2Fly/utr-enhanced/releases/tag/v9.0-beta1) includes application source and corresponding third-party source archives alongside the runtime. Both application executables were reproduced byte-for-byte with the recorded toolchain. See `RELINK.md` in the runtime archive for build and relinking guidance. Modified-library relinking remains unverified.
