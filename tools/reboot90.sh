@@ -10,17 +10,30 @@ exec > >(tee "$OUT/report.txt") 2>&1
 T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
 r(){ ssh -T -o BatchMode=yes -o ConnectTimeout=4 -o ServerAliveInterval=4 -o ServerAliveCountMax=2 utr "$@"; }
 B=/etc/persistent/utr-enhanced/v05
-r 'test "$(id -u)" = 0 && test "$(cat /etc/version)" = BZ.6.6.118 && grep -q "@@ tunnel80" /etc/persistent/utr-enhanced/v05/status.sh && ! pidof utr40-render utr40-guard >/dev/null'
+r 'test "$(id -u)" = 0 && test "$(cat /etc/version)" = BZ.6.6.118 && grep -q "@@ tunnel80" /etc/persistent/utr-enhanced/v05/status.sh' || { echo 'FAIL firmware or SSH preflight'; exit 1; }
 # Check the saved credentials/settings match runtime, so reboot cannot silently revert a recent change.
-r 'set -e; B=/etc/persistent/utr-enhanced/v05; V=$(mktemp -d /tmp/utr90-verify.XXXXXX); trap '\''rm -rf "$V"'\'' EXIT; cfgmtd -r -f "$V/system.cfg" -p "$V/" >/dev/null 2>&1; for f in auth-token utr.crt settings utr-web.gz utr-gateway-lan; do cmp -s "$B/$f" "$V/persistent/utr-enhanced/v05/$f" || exit 1; done; for f in aliases80 playlist79; do if [ -e "$B/$f" ] || [ -e "$V/persistent/utr-enhanced/v05/$f" ]; then cmp -s "$B/$f" "$V/persistent/utr-enhanced/v05/$f" || exit 1; fi; done' || { echo 'FAIL runtime differs from saved flash; review and explicitly save desired settings before reboot.'; exit 1; }
+r 'set -e; B=/etc/persistent/utr-enhanced/v05; V=$(mktemp -d /tmp/utr90-verify.XXXXXX); trap '\''rm -rf "$V"'\'' EXIT; cfgmtd -r -f "$V/system.cfg" -p "$V/" >/dev/null 2>&1; for f in auth-token utr.crt settings utr-web.gz utr-gateway-lan health09.sh status.sh tools30.sh action.sh display30.sh; do cmp -s "$B/$f" "$V/persistent/utr-enhanced/v05/$f" || exit 1; done; for f in aliases80 playlist79 lcdboot94; do if [ -e "$B/$f" ] || [ -e "$V/persistent/utr-enhanced/v05/$f" ]; then cmp -s "$B/$f" "$V/persistent/utr-enhanced/v05/$f" || exit 1; fi; done' || { echo 'FAIL runtime differs from saved flash; review and explicitly save desired settings before reboot.'; exit 1; }
 echo 'PASS saved settings and credentials match runtime'
+BOOT94=0
+if r 'test -f /etc/persistent/utr-enhanced/v05/lcdboot94'; then BOOT94=1; fi
+# Stop custom mode safely; wait for native guard to resume the original processes.
+r 'touch /tmp/utr94-boot-once; : > /tmp/utr40-display.stop'
+ready=0
+for ((i=0;i<30;i++)); do
+ if r 'for n in lcm-display ulcmd; do p=$(pidof "$n"); [ -n "$p" ] || exit 1; for i in $p; do grep -Eq "^State:[[:space:]]+[RSDI]" /proc/$i/status || exit 1; done; done; ! pidof utr40-render utr40-guard utr94-boot >/dev/null'; then ready=1; break; fi
+ sleep 2
+done
+((ready)) || { echo 'FAIL native LCD recovery before reboot'; exit 1; }
+echo 'PASS native LCD restored before reboot'
+
 r 'cat /proc/sys/kernel/random/boot_id' > "$T/boot"
 r 'sha256sum /etc/persistent/utr-enhanced/v05/auth-token /etc/persistent/utr-enhanced/v05/utr.crt /etc/persistent/utr-enhanced/v05/settings /etc/persistent/utr-enhanced/v05/utr-web.gz /etc/persistent/utr-enhanced/v05/utr-gateway-lan' > "$T/checksums"
 "$ROOT/tools/backup80.sh"
 echo 'Requesting controlled reboot. SSH may disconnect.'
-r 'reboot' || true
+timeout 15s ssh -T -o BatchMode=yes -o ConnectTimeout=4 -o ServerAliveInterval=4 -o ServerAliveCountMax=2 utr 'reboot' || true
 ready=0
 for ((i=0;i<90;i++)); do
+ if ((i%5==0)); then echo "Waiting for new boot (attempt $((i+1))/90)"; fi
  sleep 3
  if r 'cat /proc/sys/kernel/random/boot_id' > "$T/after" 2>/dev/null && [[ -s "$T/after" ]] && ! cmp -s "$T/boot" "$T/after"; then ready=1; break; fi
 done
@@ -37,8 +50,27 @@ for ((i=0;i<50;i++)); do
 done
 ((ready)) || { echo 'FAIL application listeners did not restart'; exit 1; }
 echo 'PASS application listeners restarted'
-r 'for n in lcm-display ulcmd; do p=$(pidof "$n"); [ -n "$p" ] || exit 1; for i in $p; do grep -Eq "^State:[[:space:]]+[RSDI]" /proc/$i/status || exit 1; done; done; ! pidof utr40-render utr40-guard >/dev/null'
-echo 'PASS native stock LCD processes active'
+if ((BOOT94)); then
+ ready=0
+ for ((i=0;i<60;i++)); do
+  if r 'test -f /tmp/utr94-continuous && pidof utr40-render >/dev/null && pidof utr40-guard >/dev/null'; then ready=1; break; fi
+  sleep 3
+ done
+ ((ready)) || { echo 'FAIL opt-in custom LCD startup; check native display recovery'; exit 1; }
+ echo 'PASS opt-in custom LCD renderer and guard active after reboot'
+else
+ r 'for n in lcm-display ulcmd; do p=$(pidof "$n"); [ -n "$p" ] || exit 1; for i in $p; do grep -Eq "^State:[[:space:]]+[RSDI]" /proc/$i/status || exit 1; done; done; ! pidof utr40-render utr40-guard >/dev/null'
+ echo 'PASS native stock LCD processes active'
+fi
+# Wait for the existing periodic health worker, without applying the rules ourselves.
+ready=0
+for ((i=0;i<60;i++)); do
+ if ((i%5==0)); then echo "Waiting for management protection (attempt $((i+1))/60)"; fi
+ if r '/bin/sh /etc/persistent/utr-enhanced/v05/health09.sh --guard-check' 2>/dev/null; then ready=1; break; fi
+ sleep 3
+done
+((ready)) || { echo 'FAIL management protection did not return automatically'; exit 1; }
+echo 'PASS IPv4 and IPv6 management protection restored after reboot'
 (cd "$ROOT/web" && ./utr-v90-test.sh)
 echo 'PASS reboot validation completed. Does not prove WAN isolation or native client forwarding.'
 printf 'Report: %s\n' "$OUT/report.txt"

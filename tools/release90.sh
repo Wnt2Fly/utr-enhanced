@@ -2,7 +2,7 @@
 # Export only application files, never native firmware or personal settings.
 set -Eeuo pipefail
 umask 077
-OUT=${1:-$HOME/utr-release-artifacts/utr-90-runtime}
+OUT=${1:-$HOME/utr-release-artifacts/utr-90-rc4-runtime}
 [[ ! -e "$OUT" ]] || { echo 'Output exists; select a new directory'; exit 1; }
 mkdir -p -m 700 "$OUT/v05"
 B=/etc/persistent/utr-enhanced
@@ -15,7 +15,7 @@ gzip -t "$OUT/v05/utr-web.gz"
 python3 - "$OUT" <<'PYVERSION'
 import gzip,sys,pathlib
 b=gzip.decompress((pathlib.Path(sys.argv[1])/'v05/utr-web.gz').read_bytes())
-assert b'9.0 release candidate' in b and b'about91' in b, 'Expected current RC with About section'
+assert b'9.0 release candidate RC4' in b and b'about91' in b, 'Expected current RC with About section'
 PYVERSION
 for f in "$OUT/service.sh" "$OUT/v05/"*.sh; do sh -n "$f"; done
 python3 - "$OUT" <<'PY'

@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+set -euo pipefail
+ROOT=$(cd "$(dirname "$0")" && pwd)
+case "${1:-help}" in
+ check) exec "$ROOT/tools/stock90.sh" check;;
+ trial) [[ ${3:-} == --confirm-stock ]] || { echo "Usage: ./install.sh trial runtime --confirm-stock"; exit 2; }; exec "$ROOT/tools/stock90.sh" trial "${2:-$ROOT/runtime}" --confirm-stock;;
+ commit) [[ ${2:-} == --confirm-flash ]] || { echo 'Pass --confirm-flash to write persistent storage'; exit 2; }; exec "$ROOT/tools/stock90.sh" commit --confirm-flash;;
+ remove) [[ ${2:-} == --confirm-remove ]] || { echo 'Pass --confirm-remove to remove owned installation'; exit 2; }; exec "$ROOT/tools/stock90.sh" remove --confirm-remove;;
+ *) printf '%s\n' 'Usage: ./install.sh check | trial runtime --confirm-stock | commit --confirm-flash | remove --confirm-remove' 'Set UTR_TARGET to your SSH alias (default: utr). Trial targets clean stock BZ.6.6.118 only.'; exit 2;;
+esac

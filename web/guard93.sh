@@ -1,0 +1,56 @@
+# UTR_RC3_GUARD_BEGIN
+# This block is embedded in health09.sh, which the existing service samples every minute.
+# No native policy, forwarding rule, DNS listener or VPN transport is modified.
+guard93_rules() {
+ printf '%s\n' '-N UTR_RC3' '-A UTR_RC3 -i lo -j RETURN' '-A UTR_RC3 -i br-lan -j RETURN' '-A UTR_RC3 -p tcp -m tcp --dport 22 -j DROP' '-A UTR_RC3 -p tcp -m tcp --dport 8080 -j DROP' '-A UTR_RC3 -p tcp -m tcp --dport 8443 -j DROP'
+}
+guard93_one() {
+ g=$1; mode=$2
+ command -v "$g" >/dev/null || return 1
+ actual=$("$g" -S UTR_RC3 2>/dev/null) || actual=''
+ if [ "$mode" = remove ]; then
+  [ -n "$actual" ] || return 0
+  [ "$actual" = "$(guard93_rules)" ] || return 1
+  while "$g" -C INPUT -j UTR_RC3 2>/dev/null; do "$g" -D INPUT -j UTR_RC3 || return 1; done
+  "$g" -F UTR_RC3 && "$g" -X UTR_RC3; return
+ fi
+ if [ -z "$actual" ]; then
+  [ "$mode" = apply ] || return 1
+  "$g" -N UTR_RC3 || return 1
+  if ! { "$g" -A UTR_RC3 -i lo -j RETURN && "$g" -A UTR_RC3 -i br-lan -j RETURN && "$g" -A UTR_RC3 -p tcp --dport 22 -j DROP && "$g" -A UTR_RC3 -p tcp --dport 8080 -j DROP && "$g" -A UTR_RC3 -p tcp --dport 8443 -j DROP; }; then
+   "$g" -F UTR_RC3; "$g" -X UTR_RC3; return 1
+  fi
+ fi
+ [ "$("$g" -S UTR_RC3 2>/dev/null)" = "$(guard93_rules)" ] || return 1
+ # Remove only exact owned jumps; never delete by numeric rule position.
+ input=$("$g" -S INPUT) || return 1
+ count=$(printf '%s\n' "$input" | awk '$0=="-A INPUT -j UTR_RC3" {n++} END {print n+0}')
+ if [ "$mode" = apply ]; then
+  while [ "$count" -gt 1 ]; do
+   "$g" -D INPUT -j UTR_RC3 || return 1
+   count=$((count-1))
+  done
+  first=$("$g" -S INPUT | awk '/^-A INPUT / {print;exit}')
+  if [ "$first" != '-A INPUT -j UTR_RC3' ]; then
+   if "$g" -C INPUT -j UTR_RC3 2>/dev/null; then "$g" -D INPUT -j UTR_RC3 || return 1; fi
+   "$g" -I INPUT 1 -j UTR_RC3 || return 1
+  fi
+ fi
+ "$g" -S INPUT | awk '/^-A INPUT / {n++; if ($0=="-A INPUT -j UTR_RC3") {c++; if(n==1) first=1}} END {exit !(first && c==1)}'
+}
+guard93() (
+ exec 9>/tmp/utr93-guard.lock || exit 1
+ flock -x 9 || exit 1
+ rc=0
+ for g93 in iptables ip6tables; do
+  if guard93_one "$g93" "$1"; then echo "$g93=protected"; else echo "$g93=unverified"; rc=1; fi
+ done
+ exit "$rc"
+)
+case "${1:-}" in
+ --guard-check) guard93 check; exit $?;;
+ --guard-only) guard93 apply; exit $?;;
+ --guard-remove) guard93 remove; exit $?;;
+esac
+guard93 apply >/tmp/utr93-guard.log 2>&1 || true
+# UTR_RC3_GUARD_END

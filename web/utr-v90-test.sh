@@ -43,8 +43,19 @@ printf '%s' "$token" > "$T/original-token"; printf 'header = "Authorization: Bas
 C=(curl --silent --show-error --max-time 30 --cacert "$T/cert")
 http(){ local expected=$1; shift; local code; code=$("${C[@]}" -o "$T/body" -D "$T/headers" -w '%{http_code}' "$@") || return 1; [[ "$code" == "$expected" ]]; }
 auth(){ http "$1" -H 'X-UTR-API: 1' -K "$T/auth" "${@:2}"; }
-result 'certificate and authenticated dashboard' auth 200 "$URL/"
-result 'version marker' grep -q '9.0 release candidate' "$T/body"
+# A failed HTTPS prerequisite must not generate dozens of dependent failures.
+ready=0
+for ((attempt=1;attempt<=12;attempt++)); do
+  if auth 200 "$URL/"; then ready=1; break; fi
+  log "Waiting for certificate-verified authenticated HTTPS ($attempt/12)"
+  sleep 3
+done
+if (( ! ready )); then
+  log 'FAIL HTTPS prerequisite; dependent checks not run. Inspect connection errors above.'
+  exit 1
+fi
+log 'PASS certificate and authenticated dashboard'; PASS=$((PASS+1))
+result 'version marker' grep -q '9.0 release candidate RC4' "$T/body"
 result 'unauthenticated dashboard redirected to login' http 303 "$URL/"
 result 'login page available' http 200 "$URL/login"
 result 'login form present' grep -q 'id="login90"' "$T/body"
@@ -65,7 +76,9 @@ result 'session logout accepted' http 204 -b "$T/cookie" -X POST -H 'X-UTR-Actio
 result 'logged out cookie rejected' http 401 -b "$T/cookie" "$URL/status"
 
 result 'status request' auth 200 "$URL/status"
-for block in lcm30 queue30 lan50 vpnsite50 diag50 playlist79 tunnel80 alias80; do result "status section $block" grep -q "^@@ $block" "$T/body"; done
+for block in lcm30 queue30 lan50 vpnsite50 diag50 playlist79 tunnel80 alias80 guard93 lcdboot94; do result "status section $block" grep -q "^@@ $block" "$T/body"; done
+result 'IPv4 management protection' grep -qx 'iptables=protected' "$T/body"
+result 'IPv6 management protection' grep -qx 'ip6tables=protected' "$T/body"
 result 'Teleport status section' grep -q '^@@ vpn$' "$T/body"
 result 'tunnel status fields' grep -q '^address=' "$T/body"
 result 'native LCD config request' auth 200 "$URL/lcm40"
@@ -75,6 +88,7 @@ result 'framebuffer length 64800' test "$(wc -c < "$T/body")" -eq 64800
 result 'framebuffer mode header' grep -Eiq '^X-UTR-Display: (stock|custom)' "$T/headers"
 result 'action without CSRF header rejected' auth 404 -X POST "$URL/action/screen40-cycle"
 for payload in $'9:6\n' $'A\n9:6\n' $'B:ZZZZZZ\n1:6\n' $'1:2\n' $'1:6\n1:6\n'; do result 'malformed playlist rejected' auth 400 -X POST -H 'X-UTR-Action: 1' --data-binary "$payload" "$URL/action/playlist40"; done
+result 'invalid boot policy rejected' auth 400 -X POST -H 'X-UTR-Action: 1' --data-binary $'lcdboot94\n2\n' "$URL/action/device30"
 result 'short password rejected' auth 400 -X POST -H 'X-UTR-Action: 1' --data-binary $'password\nshort\n' "$URL/action/device30"
 result 'invalid client MAC rejected' auth 400 -X POST -H 'X-UTR-Action: 1' --data-binary $'alias\ninvalid\nTest\n' "$URL/action/device30"
 result 'invalid client label rejected' auth 400 -X POST -H 'X-UTR-Action: 1' --data-binary $'alias\n02:00:00:00:00:01\nBad;Name\n' "$URL/action/device30"

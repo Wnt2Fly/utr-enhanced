@@ -63,22 +63,22 @@ with sync_playwright() as p:
                     about=page.locator('#about91')
                     result(label+' About section',about.is_visible())
                     result(label+' About links',all(about.locator('a[href="https://github.com/Wnt2Fly/utr-enhanced'+suffix+'"]').count()==1 for suffix in ('','/issues','/releases','/blob/main/LICENSE','/blob/main/THIRD-PARTY-NOTICES.md','/security/policy')))
+                    result(label+' management protection status', page.locator('#guard93').inner_text().count('Protected')==2)
                     if SAVE and label=='desktop':
-                        print('FLASH: registering confirmation handler', flush=True)
-                        page.once('dialog',lambda d:(print('FLASH DIALOG:',d.message,flush=True),d.accept() if d.message=='Save settings to flash?' else d.dismiss()))
-                        with page.expect_response(lambda r:r.url==URL+'/action/save' and r.request.method=='POST',timeout=30000) as response:
-                            print('FLASH: clicking save button', flush=True)
+                        print('FLASH: requesting save during telemetry refresh',flush=True)
+                        page.evaluate('void refresh()')
+                        page.once('dialog',lambda d:(print('FLASH: confirmation received',flush=True),d.accept() if d.message=='Save settings to flash?' else d.dismiss()))
+                        with page.expect_response(lambda r:r.url==URL+'/action/save' and r.request.method=='POST',timeout=60000) as response:
                             section.locator('[data-action="save"]').click(timeout=20000)
-                            print('FLASH: button clicked', flush=True)
-                            print('FLASH NOTICE:', page.locator('#notice').inner_text(), flush=True)
                         r=response.value
-                        print('FLASH: HTTP response', r.status, flush=True)
+                        print('FLASH: HTTP',r.status,flush=True)
                         result('browser flash write and readback',r.ok and 'Settings saved and verified.' in r.text())
                 if name=='Wireless' and page.locator('#aliasForm80').count(): result(label+' client label form visible',page.locator('#aliasForm80').is_visible())
+                if name=='Display': result(label+' experimental boot display control',page.locator('#lcdboot94').is_visible())
                 if name=='Display' and page.locator('#displayVpn80').count(): result(label+' display Teleport state visible',page.locator('#displayVpn80').is_visible() and page.locator('#displayVpn80').inner_text() in ('Connected','Connecting','Disconnected','Unavailable'))
                 page.screenshot(path=str(OUT/f'{label}-{slug}.png'),full_page=True,timeout=20000)
-            except Exception as e:
-                print('ERROR:', type(e).__name__, str(e), flush=True)
+            except Exception as exc:
+                print('ERROR:',type(exc).__name__,str(exc),flush=True)
                 result(label+' '+name+' capture/navigation',False)
         result(label+' no server 5xx',not failed);result(label+' no page exceptions',not errors);result(label+' no blocked external/mutating requests',not blocked)
         page.locator('#logout90').click(); page.locator('#login90').wait_for(timeout=30000)
