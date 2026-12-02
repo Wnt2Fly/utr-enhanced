@@ -32,6 +32,11 @@ with sync_playwright() as p:
         page.on('pageerror',lambda e:errors.append(1)); page.on('response',lambda r:failed.append(1) if r.status>=500 else None)
         page.goto(URL+'/',wait_until='domcontentloaded',timeout=30000)
         page.locator('#nav button').first.wait_for(timeout=15000)
+        try:
+            page.wait_for_function("document.querySelector('#health')?.textContent.startsWith('Updated ')", timeout=60000)
+            result(label+' initial telemetry ready',True)
+        except Exception:
+            result(label+' initial telemetry ready',False)
         for name in PAGES:
             slug=name.lower().replace(' ','-'); start=len(errors)
             try:

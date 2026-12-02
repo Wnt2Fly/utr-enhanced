@@ -44,11 +44,11 @@ Feature presence is not proof that every native operation works on every firmwar
 
 The standard UTR development unit exposes an ST7789 LCD framebuffer: 135 × 240 pixels, 16-bit RGB565, 270 bytes per row (64,800 bytes per frame). Direct reading and temporary custom rendering have been demonstrated on physical hardware. The renderer uses compact graphics and antialiased font assets rather than a large runtime graphics stack.
 
-![Earlier Display Studio with a real custom LCD mirror](docs/images/display-studio-v4.png)
+![Display Studio 7.9, SSID redacted](docs/images/display-studio-v79.png)
 
-<img src="docs/images/lcd-branding-v4.png" width="135" alt="Actual earlier custom branding screen, cropped from the live framebuffer mirror">
+![Eight real LCD captures in preview mode](docs/images/lcd-gallery-v79.png)
 
-*Historical 4.0 captures. The refined renderer and 7.9 controls are newer; current captures will be added after validation.*
+*Actual 7.9 screenshots; network and VPN site names redacted.*
 
 Custom screens include network, traffic, system, VPN, clock, branding, route and memory views. Select which screens are shown, their order and the dwell time for each. Pure black is the default custom background; solid colors and gradients are optional.
 
@@ -107,7 +107,7 @@ bash -n utr-v79-test.sh
 ./utr-v79-test.sh --display
 ```
 
-The active test takes roughly 135 seconds plus request time, temporarily changes the display playlist and attempts to restore it. It does not intentionally save the test playlist to flash. Review the PASS/FAIL/SKIP counts; skips are not passes. Tests cover HTTP access, invalid payload rejection, LCD configuration schema and frame size, listener bindings and flash readback. They do not prove WAN isolation, successful password changes, browser layout, network configuration, crash recovery or reboot persistence.
+The active test takes roughly 135 seconds plus request time, temporarily changes the display playlist and attempts to restore it. It does not intentionally save the test playlist to flash. Review the PASS/FAIL/SKIP counts; skips are not passes. Tests cover HTTP access, invalid payload rejection, LCD configuration schema and frame size, listener bindings and flash readback. The API suite does not prove WAN isolation, successful password changes, browser layout, network configuration, crash recovery or reboot persistence. The separate toolkit covers browser navigation and renderer crash recovery.
 
 ## Architecture and storage
 
@@ -136,4 +136,6 @@ Independent community project, not affiliated with or endorsed by Ubiquiti. UniF
 
 ## Latest validation checkpoint
 
-On December 2, 2026, 7.9 passed 43 integration checks with zero failures on BZ.6.6.118. Valid password mutation, native network changes, reboot, WAN ingress and crash injection were deferred. This is not a security audit or a production release.
+On December 2, 2026, the development UTR running BZ.6.6.118 passed 43 API/hardware checks, 79 browser/framebuffer checks and nine LCD capture/recovery checks, with zero reported failures. Counts overlap; they are not 131 independent feature tests. Browser checks covered desktop and mobile navigation, document width and JavaScript exceptions. The initial screenshot run captured some pages before telemetry loaded; a revised readiness check is included in the toolkit and awaits execution. Valid password mutation, native network changes, reboot and WAN ingress remain untested. This is not a security audit or production release.
+
+See [development toolkit](docs/TOOLKIT.md) for testing commands. Raw captures remain private.
