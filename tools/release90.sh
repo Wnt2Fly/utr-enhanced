@@ -12,6 +12,11 @@ for f in "${files[@]}"; do scp -q -O "utr:$B/v05/$f" "$OUT/v05/$f"; done
 scp -q -O "utr:$B/service.sh" "$OUT/service.sh"
 # Do not export the device-specific v05/service.sh, settings, profiles, keys or certificate.
 gzip -t "$OUT/v05/utr-web.gz"
+python3 - "$OUT" <<'PYVERSION'
+import gzip,sys,pathlib
+b=gzip.decompress((pathlib.Path(sys.argv[1])/'v05/utr-web.gz').read_bytes())
+assert b'9.0 release candidate' in b and b'about91' in b, 'Expected current RC with About section'
+PYVERSION
 for f in "$OUT/service.sh" "$OUT/v05/"*.sh; do sh -n "$f"; done
 python3 - "$OUT" <<'PY'
 import pathlib,gzip,sys,struct

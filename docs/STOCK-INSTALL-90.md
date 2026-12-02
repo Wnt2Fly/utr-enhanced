@@ -1,6 +1,6 @@
 # Release candidate installation and removal tooling
 
-**Experimental; the application runtime remains 8.0.** Do not use on the existing 8.0 development router, except for export and reboot testing. No second stock router has been tested. Firmware BZ.6.6.118, standard UTR, default 192.168.29.1/24 LAN only. The trial is not a security sandbox: native firmware or the dashboard can write flash. Do not operate settings during a trial. Have physical recovery access, verified SSH host key and a known factory recovery procedure. No public redistribution until source/asset license and security review.
+**Experimental; the application runtime is 9.0.** Do not use on the existing development router, except for export and reboot testing. No second stock router has been tested. Firmware BZ.6.6.118, standard UTR, default 192.168.29.1/24 LAN only. The trial is not a security sandbox: native firmware or the dashboard can write flash. Do not operate settings during a trial. Have physical recovery access, verified SSH host key and a known factory recovery procedure. No public redistribution until source/asset license and security review.
 
 ## On the existing development device
 
@@ -10,7 +10,7 @@ python3 tools/test-release90.py
 ./tools/reboot90.sh --confirm-reboot
 ```
 
-The export defaults to `~/utr-release-artifacts/utr-90-runtime`; it refuses to overwrite. Only explicitly allowlisted application scripts and ARM executables are fetched, no settings, passwords, certificates, VPN secrets or native firmware. The manifest is integrity checking, not a signature. Review the exported scripts and embedded assets before sharing. Reboot checks refuse runtime/saved differences in the app and supported settings. The reboot requires physical access, no active custom LCD and no concurrent changes. It creates a private backup first. The existing 8.0 tests are rerun after boot. It does not test WAN isolation or forwarding.
+The export defaults to `~/utr-release-artifacts/utr-90-runtime`; it refuses to overwrite. Only explicitly allowlisted application scripts and ARM executables are fetched, no settings, passwords, certificates, VPN secrets or native firmware. The manifest is integrity checking, not a signature. Review the exported scripts and embedded assets before sharing. Reboot checks refuse runtime/saved differences in the app and supported settings. The reboot requires physical access, no active custom LCD and no concurrent changes. It creates a private backup first. The existing 9.0 tests are rerun after boot. It does not test WAN isolation or forwarding.
 
 ## On a second, stock device (not yet hardware-tested)
 

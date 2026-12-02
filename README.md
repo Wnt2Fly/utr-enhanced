@@ -3,7 +3,7 @@
 **A local web dashboard and custom LCD experience for the UniFi Travel Router, running alongside its original firmware.**
 
 > [!WARNING]
-> **Developer preview — not a production-ready release.** Version 8.0 passed 53 integration checks (including password and client-label mutation) and 91 browser checks on one development router. The 9.0 release candidate adds browser login sessions and a corrected flash-save workflow; these changes require hardware validation. The stock installer and uninstaller remain experimental. Do not install on a router you depend on for travel, work or emergency connectivity. Root SSH and persistent configuration changes are required. Keep a recovery path and a private backup.
+> **Developer preview — not a production-ready release.** Version 9.0 RC1 passed 68 integration, 97 browser, nine LCD/recovery and 54 post-reboot checks on one development router (overlapping checks). The About and attribution update requires its own validation. The stock installer and uninstaller remain experimental. Do not install on a router you depend on for travel, work or emergency connectivity. Root SSH and persistent configuration changes are required. Keep a recovery path and a private backup.
 
 ![Overall status dashboard 7.9; network identifiers redacted](docs/images/overall-status-v79.png)
 
@@ -69,7 +69,7 @@ Custom screens include network, traffic, system, VPN, clock, branding, route and
 - Local web administrator password rotation; existing Basic authentication remains in use.
 - Separate integration test script with an optional active display test.
 
-Custom mode is opt-in and runtime-only: reboot starts in stock mode. Native motion/timeout behavior is suspended during custom rendering. Continuous rendering beyond 120 seconds and manual stock restoration passed. Renderer crash-injection recovery passed in the development toolkit. Reboot persistence of the 8.0 application and SSH key was verified on the development router. 9.0 requires its own reboot test.
+Custom mode is opt-in and runtime-only: reboot starts in stock mode. Native motion/timeout behavior is suspended during custom rendering. Continuous rendering beyond 120 seconds and manual stock restoration passed. Renderer crash-injection recovery passed in the development toolkit. Reboot persistence of the 8.0 application and SSH key was verified on the development router. 9.0 RC1 reboot validation also passed.
 
 ## Compatibility
 
@@ -94,7 +94,7 @@ UTR Enhanced requires legitimate root-equivalent SSH access. Some UniFi mobile a
 
 ## Experimental stock-device installation path (9.0 release engineering)
 
-See [stock installation and removal](docs/STOCK-INSTALL-90.md). The new tooling can export the tested 8.0 application-only runtime, create per-device credentials and stage a clean-device trial before an explicit flash commit. It refuses a legacy installation and is **not validated on a separate stock router yet**. The runtime is still 8.0; do not publish a 9.0 application version claim.
+See [stock installation and removal](docs/STOCK-INSTALL-90.md). The new tooling can export the 9.0 application-only runtime, create per-device credentials and stage a clean-device trial before an explicit flash commit. It refuses a legacy installation and is **not validated on a separate stock router yet**. The standalone installer and removal remain unverified on stock hardware.
 
 ## Developer installation (existing compatible installation only)
 
@@ -154,7 +154,7 @@ For now, feedback and controlled testing are more useful than broad installation
 
 ## License and affiliation
 
-Independent community project, not affiliated with or endorsed by Ubiquiti. UniFi, Teleport and Ubiquiti are names of their respective owner. Original firmware and native binaries remain subject to their respective terms. A project license and third-party notices must be finalized before distributing the repository publicly; source availability alone is not an open-source license. Do not redistribute proprietary firmware or private configuration.
+Independent community project, not affiliated with or endorsed by Ubiquiti. UniFi, Teleport and Ubiquiti are names of their respective owner. Original firmware and native binaries remain subject to their respective terms. Original project code is offered under [MIT](LICENSE); see [third-party notices](THIRD-PARTY-NOTICES.md), [security policy](SECURITY.md) and [contributing](CONTRIBUTING.md). Binary redistribution remains gated on dependency compliance and source review. Do not redistribute proprietary firmware or private configuration.
 
 ## Latest validation checkpoint
 
@@ -165,3 +165,7 @@ See [development toolkit](docs/TOOLKIT.md) for testing commands. Raw captures re
 ## 8.0 hardware validation and 9.0 release tooling
 
 8.0: 53 integration checks passed, 91 desktop/mobile browser checks passed, zero failures. Client label creation/removal and password rotation/restoration were tested. Physical 8.0 LCD recovery, reboot, independent WAN isolation and stock-device installation/removal remain unverified. The new release toolkit does not implement native DHCP, DNS, wireless or firewall mutations.
+
+## 9.0 RC1 hardware validation
+
+68 integration/control checks, 97 browser checks, nine LCD/recovery checks and 54 post-reboot checks passed on BZ.6.6.118. Counts overlap. Independent WAN ingress, first-time stock installation and removal are not yet validated. The subsequent About update is not yet hardware-tested. See [release gates](docs/PUBLIC-BETA-GATES.md).

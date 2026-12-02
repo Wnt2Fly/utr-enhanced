@@ -16,6 +16,7 @@ get('/') # authenticated TLS validation before browser access
 pub=subprocess.check_output(['openssl','x509','-pubkey','-noout'],input=cert)
 der=subprocess.check_output(['openssl','pkey','-pubin','-outform','DER'],input=pub)
 pin=base64.b64encode(hashlib.sha256(der).digest()).decode()
+SAVE="--confirm-save" in sys.argv[2:]
 results=[]
 def result(name,ok):
     results.append({'test':name,'pass':bool(ok)}); print(('PASS ' if ok else 'FAIL ')+name,flush=True)
@@ -26,13 +27,14 @@ with sync_playwright() as p:
         context=browser.new_context(viewport={'width':w,'height':h},device_scale_factor=1,accept_downloads=False)
         page=context.new_page(); errors=[]; failed=[]; blocked=[]
         def route(r):
-            if r.request.url.startswith(URL+'/') and (r.request.method in ('GET','HEAD') or (r.request.method=='POST' and r.request.url in (URL+'/login',URL+'/logout'))):r.continue_()
+            if r.request.url.startswith(URL+'/') and (r.request.method in ('GET','HEAD') or (r.request.method=='POST' and (r.request.url in (URL+'/login',URL+'/logout') or (SAVE and label=='desktop' and r.request.url==URL+'/action/save')))):r.continue_()
             else: blocked.append(1);r.abort()
         context.route('**/*',route)
         page.on('pageerror',lambda e:errors.append(1)); page.on('response',lambda r:failed.append(1) if r.status>=500 else None)
         page.goto(URL+'/',wait_until='domcontentloaded',timeout=30000)
         page.locator('#login90').wait_for(timeout=15000)
         result(label+' login form visible',page.locator('#login90').is_visible())
+        result(label+' login GitHub link',page.locator('footer a[href="https://github.com/Wnt2Fly/utr-enhanced"]').count()==1)
         page.screenshot(path=str(OUT/f'{label}-login.png'),full_page=True)
         page.locator('#user90').fill(user); page.locator('#password90').fill(pw)
         page.locator('#submit90').click(); page.locator('#nav button').first.wait_for(timeout=30000)
@@ -57,10 +59,27 @@ with sync_playwright() as p:
                 result(label+' '+name+' navigation',page.locator('#heading').inner_text()==name and page.locator('[data-page]:visible').count()==1)
                 result(label+' '+name+' document width',page.evaluate('document.documentElement.scrollWidth <= innerWidth + 2'))
                 result(label+' '+name+' no JS exception',len(errors)==start)
+                if name=='Administration':
+                    about=page.locator('#about91')
+                    result(label+' About section',about.is_visible())
+                    result(label+' About links',all(about.locator('a[href="https://github.com/Wnt2Fly/utr-enhanced'+suffix+'"]').count()==1 for suffix in ('','/issues','/releases','/blob/main/LICENSE','/blob/main/THIRD-PARTY-NOTICES.md','/security/policy')))
+                    if SAVE and label=='desktop':
+                        print('FLASH: registering confirmation handler', flush=True)
+                        page.once('dialog',lambda d:(print('FLASH DIALOG:',d.message,flush=True),d.accept() if d.message=='Save settings to flash?' else d.dismiss()))
+                        with page.expect_response(lambda r:r.url==URL+'/action/save' and r.request.method=='POST',timeout=30000) as response:
+                            print('FLASH: clicking save button', flush=True)
+                            section.locator('[data-action="save"]').click(timeout=20000)
+                            print('FLASH: button clicked', flush=True)
+                            print('FLASH NOTICE:', page.locator('#notice').inner_text(), flush=True)
+                        r=response.value
+                        print('FLASH: HTTP response', r.status, flush=True)
+                        result('browser flash write and readback',r.ok and 'Settings saved and verified.' in r.text())
                 if name=='Wireless' and page.locator('#aliasForm80').count(): result(label+' client label form visible',page.locator('#aliasForm80').is_visible())
                 if name=='Display' and page.locator('#displayVpn80').count(): result(label+' display Teleport state visible',page.locator('#displayVpn80').is_visible() and page.locator('#displayVpn80').inner_text() in ('Connected','Connecting','Disconnected','Unavailable'))
                 page.screenshot(path=str(OUT/f'{label}-{slug}.png'),full_page=True,timeout=20000)
-            except Exception:result(label+' '+name+' capture/navigation',False)
+            except Exception as e:
+                print('ERROR:', type(e).__name__, str(e), flush=True)
+                result(label+' '+name+' capture/navigation',False)
         result(label+' no server 5xx',not failed);result(label+' no page exceptions',not errors);result(label+' no blocked external/mutating requests',not blocked)
         page.locator('#logout90').click(); page.locator('#login90').wait_for(timeout=30000)
         result(label+' logout returns to login',page.locator('#login90').is_visible()); context.close()

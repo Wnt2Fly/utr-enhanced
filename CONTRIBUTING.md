@@ -1,0 +1,3 @@
+# Contributing
+
+Use a branch and submit a pull request with a concise explanation, test results and hardware/firmware details. Keep changes small enough to review and add regression tests for new functionality. Run local unit tests and, where appropriate, `./tools/utr-dev.sh all`. Configuration-changing tests, flash writes and reboot require explicit operator approval and recovery access. Never commit credentials, native firmware, private snapshots, raw network captures or unredacted screenshots. Contributors should submit only material they have rights to license under MIT; preserve third-party notices.

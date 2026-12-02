@@ -1,7 +1,7 @@
 from pathlib import Path
 import sys,re
 p=Path(sys.argv[1]);s=p.read_text()
-pat=r'^\s*save\).*?;;\s*$'
+pat=r'^[ \t]*save\)[\s\S]*?;;[ \t]*$'
 new=''' save)
    (set -eu; umask 077
     grep -Eq '^mtd10: 00100000 00010000 .cfg.$' /proc/mtd || { echo 'Unexpected flash layout; save refused'; exit 1; }
@@ -20,4 +20,10 @@ new=''' save)
     done
     echo 'Settings saved and verified.'
    );;'''
-s,n=re.subn(pat,lambda _:new,s,flags=re.M);assert n==1,'Unexpected save action; no upgrade performed';p.write_text(s)
+matches=list(re.finditer(pat,s,flags=re.M))
+if len(matches)!=1: raise SystemExit('Unexpected save action; no upgrade performed')
+old=matches[0].group(0)
+if old.strip()!=new.strip() and not ('cfgmtd -f /tmp/system.cfg -w -p /etc/' in old and 'tar -czf' in old):
+    raise SystemExit('Unrecognized save implementation; no upgrade performed')
+updated=s[:matches[0].start()]+new+s[matches[0].end():]
+if updated!=s: p.write_text(updated)
