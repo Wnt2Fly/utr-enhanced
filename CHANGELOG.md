@@ -2,12 +2,12 @@
 
 ## 9.0 RC — Security fixes (not validated on hardware)
 - A failed WAN drop for SSH, 8080 and 8443 is not ignored. The admin UI is stopped if that drop fails, and the v0.5 watchdog applies it before listeners start when that loop is present.
-- Loopback `127.0.0.1:8080` requires the auth-token secret. A fixed header is not a credential, and unauthenticated GETs do not return actions.
+- Loopback `127.0.0.1:8080` requires a separate `auth-secret`. A fixed header is not a credential, and unauthenticated GETs do not return actions.
 - Basic API authentication uses the same 5-failure / 30-second lockout as the login form.
 - `SIGALRM` no longer kills the LAN gateway or its RAM sessions.
-- Dropbear `authorized_keys` is rebuilt from the persistent key list instead of growing on every pass.
+- Dropbear `authorized_keys` is rebuilt as the native runtime keys plus the persistent list, without appending on every pass.
 - The wireless uplink passphrase is passed through a root-only helper instead of the connect script's command line. Stock child processes may still receive it.
-- Login secrets are stored as `s1$` plus a salt and SHA-256. The browser still sends the existing Basic bearer. The stored line remains a bearer, and a failed rewrite keeps the previous token.
+- Login secrets are stored as `p2$` plus a salt and PBKDF2-HMAC-SHA256. The browser still sends the existing Basic bearer. The stored verifier and the loopback secret are not login credentials. A failed rewrite keeps the previous verifier. An older `s1$` verifier still checks the password and is rewritten after a successful login.
 
 ## 9.0 RC — About update (unvalidated)
 - Project links on login and dashboard; Administration About card; original-code MIT license and preliminary dependency notices.

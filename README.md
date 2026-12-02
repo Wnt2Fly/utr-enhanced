@@ -219,7 +219,7 @@ Browser → LAN HTTPS gateway → loopback native HTTP backend → validated ope
 - The RC4 developer upgrade installer performs native LCD handover automatically; restore stock before official firmware upgrades. If custom mode misbehaves, use Restore stock; if necessary use the verified SSH recovery path. Do not rely on the web interface as your only recovery mechanism.
 - The installer prints a local `rollback.sh` path to restore changed application files. This is not a full factory restore or a guarantee of recovery from every failure. Experimental clean-device removal is documented for installations owned by the new stock installer; legacy installations are intentionally refused. Fresh-stock removal hardware validation is outstanding.
 - Never expose the dashboard or SSH to the public Internet. Listener binding and the existing firewall are not substitutes for independent WAN/IPv6 isolation testing.
-- Use a unique strong web password. The on-disk login secret is a salted SHA-256 of the bearer the browser already sends. The file is still a bearer for local programs, and a failed rewrite leaves the previous token unchanged. Local credential handling and the native TLS implementation still need review.
+- Use a unique strong web password. The on-disk login secret is a PBKDF2-HMAC-SHA256 verifier (`p2$`). The browser still sends the existing Basic bearer, and that stored verifier is not itself a login credential. Loopback calls use a separate `auth-secret`. A failed rewrite leaves the previous verifier unchanged. Iteration count and the native TLS implementation were not timed or reviewed on hardware.
 - Do not upload raw config, VPN profiles, private keys, firmware dumps, auth tokens or unredacted diagnostic files to issues or GitHub.
 
 ## Roadmap

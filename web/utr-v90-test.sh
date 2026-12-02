@@ -15,6 +15,16 @@ log(){ printf '%s\n' "$*" | tee -a "$REPORT"; }
 result(){ local name=$1; shift; if "$@" >/dev/null 2>&1; then log "PASS $name"; PASS=$((PASS+1)); else log "FAIL $name"; FAIL=$((FAIL+1)); fi; }
 skip(){ log "SKIP $*"; SKIP=$((SKIP+1)); }
 restore_token(){ ssh -T -o BatchMode=yes utr 'set -e; umask 077; B=/etc/persistent/utr-enhanced/v05; t=$(mktemp "$B/.restore80.XXXXXX"); cat > "$t"; chmod 600 "$t"; mv "$t" "$B/auth-token"' < "$T/original-token"; }
+verifier_rejected(){
+  local ver
+  ver=$(ssh -T -o BatchMode=yes utr "cat '$B/auth-token'")
+  [[ "$ver" =~ ^p2\$[0-9a-f]{32}\$[0-9a-f]{64}$ ]] || return 1
+  printf 'header = "Authorization: Basic %s"\n' "$ver" > "$T/verifier"
+  printf 'header = "X-UTR-Login: %s"\nheader = "X-UTR-Action: 1"\n' "$ver" > "$T/verifier-login"
+  chmod 600 "$T/verifier" "$T/verifier-login"
+  unset ver
+  http 401 -H 'X-UTR-API: 1' -K "$T/verifier" "$URL/" && http 401 -X POST -K "$T/verifier-login" "$URL/login"
+}
 cleanup(){
  if (( RESTORE_TOKEN )); then
    if restore_token; then RESTORE_TOKEN=0; else log "WARNING: password restoration failed. Original token retained privately at $T/original-token. Do not save to flash."; return 1; fi
@@ -38,8 +48,17 @@ log 'PASS passwordless root SSH'; PASS=$((PASS+1))
 fw=$(ssh utr 'cat /etc/version'); log "Firmware $fw"
 scp -q -O "utr:$B/utr.crt" "$T/cert"
 token=$(ssh utr "cat '$B/auth-token'")
-[[ "$token" =~ ^[A-Za-z0-9+/]{40,100}={0,2}$ ]] || { log 'FAIL invalid auth token format'; exit 1; }
-printf '%s' "$token" > "$T/original-token"; printf 'header = "Authorization: Basic %s"\n' "$token" > "$T/auth"; unset token
+printf '%s' "$token" > "$T/original-token"; chmod 600 "$T/original-token"
+if [[ "$token" =~ ^[A-Za-z0-9+/]{40,100}={0,2}$ ]]; then bearer=$token
+elif [[ "$token" =~ ^(s1|p2)\$[0-9a-f]{32}\$[0-9a-f]{64}$ ]]; then
+  [[ -n ${UTR_ADMIN_PASSWORD:-} ]] || { log 'FAIL stored verifier is not a login credential; set UTR_ADMIN_PASSWORD'; exit 1; }
+  bearer=$(printf 'admin:%s' "$UTR_ADMIN_PASSWORD" | base64 | tr -d '\n')
+else log 'FAIL invalid auth token format'; exit 1; fi
+[[ "$bearer" =~ ^[A-Za-z0-9+/]{40,100}={0,2}$ ]] || { log 'FAIL login credential is not a usable bearer'; exit 1; }
+printf 'header = "Authorization: Basic %s"\n' "$bearer" > "$T/auth"
+printf 'header = "X-UTR-Login: %s"\nheader = "X-UTR-Action: 1"\n' "$bearer" > "$T/login"
+chmod 600 "$T/auth" "$T/login"
+unset token bearer
 C=(curl --silent --show-error --max-time 30 --cacert "$T/cert")
 http(){ local expected=$1; shift; local code; code=$("${C[@]}" -o "$T/body" -D "$T/headers" -w '%{http_code}' "$@") || return 1; [[ "$code" == "$expected" ]]; }
 auth(){ http "$1" -H 'X-UTR-API: 1' -K "$T/auth" "${@:2}"; }
@@ -63,10 +82,12 @@ result 'no Basic browser challenge' sh -c '! grep -qi ^WWW-Authenticate "$1"' sh
 result 'incorrect API password denied' http 401 -H 'X-UTR-API: 1' -u admin:incorrect "$URL/status"
 result 'unauthenticated framebuffer denied' http 401 "$URL/screen40"
 result 'unauthenticated status denied' http 401 "$URL/status"
-printf 'header = "X-UTR-Login: %s"\nheader = "X-UTR-Action: 1"\n' "$(cat "$T/original-token")" > "$T/login"
 result 'login without action header denied' http 401 -X POST "$URL/login"
 result 'invalid login rejected' http 401 -X POST -H 'X-UTR-Action: 1' -H 'X-UTR-Login: invalid' "$URL/login"
 result 'valid login accepted' http 204 -K "$T/login" -X POST -c "$T/cookie" "$URL/login"
+result 'stored verifier cannot authenticate' verifier_rejected
+result 'credential and key modes 0600' ssh utr 'B=/etc/persistent/utr-enhanced/v05; for f in auth-token auth-secret utr.key; do m=$(stat -c %a "$B/$f"); [ "$m" = 600 ] || exit 1; done'
+result 'local credential files are mode 0600' bash -c 'for f in "$1" "$2" "$3"; do m=$(stat -c %a "$f"); [ "$m" = 600 ] || exit 1; done' bash "$T/original-token" "$T/auth" "$T/login"
 result 'cookie security attributes' grep -Eiq '^Set-Cookie: __Host-utr90=[0-9a-f]{64}; Max-Age=28800; Path=/; Secure; HttpOnly; SameSite=Strict' "$T/headers"
 result 'session authenticates dashboard' http 200 -b "$T/cookie" "$URL/"
 result 'session authenticates status' http 200 -b "$T/cookie" "$URL/status"
@@ -146,14 +167,17 @@ import base64,secrets,sys,pathlib
 p=pathlib.Path(sys.argv[1]); pw=secrets.token_hex(20); t=base64.b64encode(('admin:'+pw).encode()).decode()
 (p/'password-body').write_text('password\n'+pw+'\n'); (p/'new-auth').write_text('header = "Authorization: Basic '+t+'"\n')
 PYCODE
+ chmod 600 "$T/password-body" "$T/new-auth"
  result 'session created before password mutation' http 204 -K "$T/login" -X POST -c "$T/cookie" "$URL/login"
  RESTORE_TOKEN=1
  result 'temporary web password accepted' auth 200 -X POST -H 'X-UTR-Action: 1' --data-binary "@$T/password-body" "$URL/action/device30"
  result 'new password authenticates' http 200 -H 'X-UTR-API: 1' -K "$T/new-auth" "$URL/"
+ result 'rotated verifier cannot authenticate' verifier_rejected
  result 'old password rejected' auth 303 "$URL/"
  result 'old browser session invalidated' http 401 -b "$T/cookie" "$URL/status"
  if restore_token; then RESTORE_TOKEN=0; log 'PASS original password restored over SSH'; PASS=$((PASS+1)); else log 'FAIL original password restoration'; FAIL=$((FAIL+1)); exit 1; fi
  result 'original password authenticates again' auth 200 "$URL/"
+ result 'restored verifier cannot authenticate' verifier_rejected
  result 'temporary password rejected' http 303 -H 'X-UTR-API: 1' -K "$T/new-auth" "$URL/"
 else skip 'valid client label and password mutation tests (run with --controls)'; fi
 skip 'native network changes, reboot, WAN ingress and crash injection require controlled tests' 

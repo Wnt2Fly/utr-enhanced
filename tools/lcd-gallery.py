@@ -1,14 +1,28 @@
 #!/usr/bin/env python3
 """Opt-in active LCD gallery and crash recovery test; stock required."""
-import base64, json, subprocess, sys, ssl, urllib.request, struct, zlib, time, os
+import base64, json, subprocess, sys, ssl, urllib.request, urllib.error, struct, zlib, time, os, re
 from pathlib import Path
 os.umask(0o077)
 OUT=Path(sys.argv[1]); OUT.mkdir(parents=True,exist_ok=True)
 URL='https://192.168.29.1:8443'; B='/etc/persistent/utr-enhanced/v05'
 def ssh(s,data=None):return subprocess.check_output(['ssh','-o','BatchMode=yes','-T','utr',s],input=data,timeout=25)
 cert=ssh(f'cat {B}/utr.crt'); token=ssh(f'cat {B}/auth-token').strip().decode('ascii'); ctx=ssl.create_default_context(cadata=cert.decode())
+def login_bearer(stored):
+    if re.fullmatch(r'[A-Za-z0-9+/]{40,100}={0,2}', stored): return stored
+    if re.fullmatch(r'(?:s1|p2)\$[0-9a-f]{32}\$[0-9a-f]{64}', stored):
+        pw=os.environ.get('UTR_ADMIN_PASSWORD','')
+        if not pw: raise SystemExit('stored verifier is not a login credential; set UTR_ADMIN_PASSWORD')
+        return base64.b64encode(b'admin:'+pw.encode()).decode()
+    raise SystemExit('invalid auth token')
+bearer=login_bearer(token)
+if bearer!=token:
+    try:
+        urllib.request.urlopen(urllib.request.Request(URL+'/',headers={'Authorization':'Basic '+token,'X-UTR-API':'1'}),context=ctx,timeout=20)
+        raise SystemExit('stored verifier authenticated')
+    except urllib.error.HTTPError as exc:
+        if exc.code!=401: raise
 def request(path,data=None):
-    headers={'Authorization':'Basic '+token,'X-UTR-API':'1'}
+    headers={'Authorization':'Basic '+bearer,'X-UTR-API':'1'}
     if data is not None: headers['X-UTR-Action']='1'
     with urllib.request.urlopen(urllib.request.Request(URL+path,headers=headers,data=data),context=ctx,timeout=20) as r:return r.read(),r.headers.get('X-UTR-Display','')
 def wait(mode):

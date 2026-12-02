@@ -13,7 +13,7 @@ new=''' save)
     echo 'Writing settings to flash...'
     cfgmtd -f /tmp/system.cfg -w -p /etc/
     cfgmtd -r -f "$V/system.cfg" -p "$V/" >/dev/null 2>&1
-    for f in auth-token utr.crt settings utr-web.gz utr-gateway-lan action.sh aliases80 playlist79; do
+    for f in auth-token auth-secret utr.crt settings utr-web.gz utr-gateway-lan action.sh aliases80 playlist79; do
       if [ -e "$B/$f" ] || [ -e "$V/persistent/utr-enhanced/v05/$f" ]; then
         cmp -s "$B/$f" "$V/persistent/utr-enhanced/v05/$f" || { echo 'Flash readback mismatch; do not reboot until reviewed'; exit 1; }
       fi
