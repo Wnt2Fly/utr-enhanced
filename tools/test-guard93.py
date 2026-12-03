@@ -9,6 +9,11 @@ with tempfile.TemporaryDirectory() as d:
  mock=Path(d)/'iptables'; mock.write_text('''#!/usr/bin/python3
 import json,sys,os
 from pathlib import Path
+fail=os.environ.get('XTABLES_FAIL','')
+if fail:
+ fp=Path(fail); n=int(fp.read_text() or '0')
+ if n>0:
+  fp.write_text(str(n-1)); sys.stderr.write('Another app is currently holding the xtables lock. Stop it and retry.\\n'); sys.exit(4)
 p=Path(os.environ['MOCKDIR'])/(Path(sys.argv[0]).name+'.json')
 s=json.loads(p.read_text()) if p.exists() else {'INPUT': ['-i eth0 -j ACCEPT']}
 a=sys.argv[1:]; op,c=a[:2]; rule=' '.join(a[2:]); rule=rule.replace('-p tcp --dport','-p tcp -m tcp --dport')
@@ -50,6 +55,15 @@ p.write_text(json.dumps(s))
  text=(ROOT/'web/guard93.sh').read_text()
  assert 'guard93 apply >/tmp/utr93-guard.log 2>&1 || true' not in text
  assert 'killall utr-web utr-gateway-lan' in text
- bare=subprocess.run(['/bin/sh',str(script)],env=dict(os.environ,PATH=str(Path(d)/'empty')),capture_output=True,text=True)
+ nosleep=Path(d)/'nosleep'; nosleep.mkdir(); slept=Path(d)/'slept'
+ (nosleep/'sleep').write_text('#!/bin/sh\necho slept >> %s\n'%slept); (nosleep/'sleep').chmod(0o755)
+ bare=subprocess.run(['/bin/sh',str(script)],env=dict(os.environ,PATH=str(nosleep)),capture_output=True,text=True)
  assert bare.returncode!=0,(bare.returncode,bare.stdout,bare.stderr)
+ assert not slept.exists(), 'missing flock must not enter the retry sleep'
  print('PASS failed guard apply stops the admin UI and returns failure')
+ fail=Path(d)/'xtables'; fail.write_text('2')
+ locked=subprocess.run(['sh',str(script),'--guard-only'],env=dict(env,XTABLES_FAIL=str(fail)),capture_output=True,text=True)
+ assert locked.returncode==0,(locked.returncode,locked.stdout,locked.stderr)
+ assert fail.read_text()=='0'
+ run('--guard-check')
+ print('PASS xtables lock is retried a bounded number of times')
