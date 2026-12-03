@@ -77,4 +77,22 @@ if mode600 "$d/open"; then exit 1; fi
 for name in ('utr-v90-install.sh', 'utr-v90-test.sh'):
     run(['bash', '-n', str(ROOT / 'web' / name)])
 run(['bash', '-n', str(ROOT / 'tools/reboot90.sh')])
+integration = (ROOT / 'web/utr-v90-test.sh').read_text()
+login_at = integration.index("result 'valid login accepted'")
+cookie_at = integration.index("result 'cookie security attributes'")
+reject_at = integration.index("result 'stored verifier cannot authenticate'")
+assert login_at < cookie_at < reject_at
+assert "grep -Eiq '^Set-Cookie: __Host-utr90=[0-9a-f]{64}; Max-Age=28800; Path=/; Secure; HttpOnly; SameSite=Strict' \"$T/headers\"" in integration
+assert '-D "$T/headers"' in integration
+run(['bash', '-c', r'''
+set -euo pipefail
+T=$(mktemp -d)
+trap 'rm -rf "$T"' EXIT
+http(){ printf '%s\n' "$1" > "$T/headers"; }
+http $'HTTP/1.1 204 No Content\nSet-Cookie: __Host-utr90=0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef; Max-Age=28800; Path=/; Secure; HttpOnly; SameSite=Strict'
+cp "$T/headers" "$T/login-headers"
+http $'HTTP/1.1 401 Unauthorized'
+if grep -Eiq '^Set-Cookie: __Host-utr90=[0-9a-f]{64}; Max-Age=28800; Path=/; Secure; HttpOnly; SameSite=Strict' "$T/headers"; then exit 1; fi
+grep -Eiq '^Set-Cookie: __Host-utr90=[0-9a-f]{64}; Max-Age=28800; Path=/; Secure; HttpOnly; SameSite=Strict' "$T/login-headers"
+'''])
 print('PASS credential projection, rollback, and modes')
