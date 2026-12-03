@@ -111,7 +111,16 @@ Confirmed on the development router, firmware `BZ.6.6.118`, WAN interface `ath5`
 - No successful connections to 8080 or 8443 during that window
 - A separate IPv4 sample of 723 probes and zero successes is not proof of zero IPv4 boot exposure
 
-Source-level check: `python3 tools/test-boot-ssh93.py`. It fails if the changelog or `docs/WAN-BOOT-SSH.md` drops the measurement, and it simulates the `ssh22` order record. It does not connect to a WAN address.
+Second physical run, same router, firmware, interface, and WAN IPv6 address. The installed build had the LCD recovery helper and the Public Beta 2 labels, and no pre-Dropbear control:
+
+- First successful WAN IPv6 SSH: 21:33:47.458
+- Latest successful WAN IPv6 SSH: 21:34:41.964
+- At least 40 successful TCP connections
+- Exposure at least 54.506 seconds
+- No observed IPv4 management exposure in that run
+- No WAN connections to 8080 or 8443
+
+Source-level check: `python3 tools/test-boot-ssh93.py`. It fails if the changelog or `docs/WAN-BOOT-SSH.md` drops either measurement, and it simulates the `ssh22` order record. It does not connect to a WAN address. A pass is not a closed window.
 
 Physical retest: follow `docs/WAN-BOOT-SSH.md` from a host upstream of the WAN interface. A claim that the window is closed requires zero successful TCP connections to port 22 on the WAN IPv6 address for the whole boot, including before `/tmp/utr93-boot-order` exists, on both a cold power cycle and a software reboot, plus the same continuous IPv4 probe. `ssh22=yes` means that boot did not close the pre-Dropbear window. Steady-state `tools/wan93.ps1` does not measure it.
 

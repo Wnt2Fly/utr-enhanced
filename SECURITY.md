@@ -14,7 +14,7 @@ UTR Enhanced is privileged embedded networking software. A functional pass is no
 - Simulated evidence runs on the CI host or a developer machine: mocked firewall commands, host-compiled parsers, ASan, UBSan, and the bounded HTTP fuzzer.
 - Physical hardware evidence is a recorded run on a router. Name the firmware, the interface, and whether the probe was on the WAN or on `br-lan`.
 
-Do not describe the 51.589-second WAN IPv6 SSH window as closed. The measurement is 83 successful connections on `ath5` before the guard, from 21:08:10.531 to 21:09:02.120. The earlier 723-probe IPv4 sample is not proof of zero IPv4 boot exposure. LCD recovery has host tests plus one 40-second simultaneous SIGKILL run on `BZ.6.6.118` (`27e4b45`). That run restored `lcm-display` and `ulcmd` within four seconds and restarted continuous rendering within ten seconds. It does not cover a renderer-only kill, other signals, reboot, or a repeated suite, and it does not close the WAN SSH window.
+Do not describe the WAN IPv6 SSH window as closed. The first measurement is 83 successful connections on `ath5` before the guard, 51.589 seconds, from 21:08:10.531 to 21:09:02.120. A second dual-stack reboot on the LCD-recovery build recorded at least 40 connections across at least 54.506 seconds, from 21:33:47.458 to 21:34:41.964. That build had no pre-Dropbear control. The earlier 723-probe IPv4 sample is not proof of zero IPv4 boot exposure. LCD recovery has host tests plus one 40-second simultaneous SIGKILL run on `BZ.6.6.118` (`27e4b45`). That run restored `lcm-display` and `ulcmd` within four seconds and restarted continuous rendering within ten seconds. It does not cover a renderer-only kill, other signals, reboot, or a repeated suite, and it does not close the WAN SSH window.
 
 ## Rules for changes
 
@@ -30,7 +30,7 @@ A public downloadable release needs a reviewer who did not author the change. Pa
 
 These are open. A green workflow does not close them.
 
-- WAN IPv6 SSH is accepted during boot for the measured 51.589 seconds. This tree's first management hook is minute cron. Boot exposure remains open (`docs/WAN-BOOT-SSH.md`).
+- WAN IPv6 SSH is accepted during boot. Two physical runs on `BZ.6.6.118` measured 51.589 seconds (83 connections) and at least 54.506 seconds (at least 40 connections). This tree's first management hook is minute cron. No listener-level mitigation was found. A private disclosure to Ubiquiti is warranted and was not sent. Boot exposure remains open (`docs/WAN-BOOT-SSH.md`).
 - IPv4 boot exposure is not proven closed.
 - Simultaneous termination of the LCD renderer and guard left `lcm-display` and `ulcmd` in state `T` until the watchdog path. One 40-second SIGKILL of both custom processes on `BZ.6.6.118` restored them within four seconds. Renderer-only kill, other signals, reboot, and a repeated suite were not run.
 - Fresh stock installation, commit, removal, portable upgrade, and repair are not hardware-validated.

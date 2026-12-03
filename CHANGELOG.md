@@ -4,6 +4,36 @@
 
 Development and release rules are in `AGENTS.md`, `THREAT-MODEL.md`, `SECURITY.md`, `docs/RELEASE-CHECKLIST.md`, and `docs/SECURITY-TEST-PLAN.md`. GitHub Actions runs host quality gates only. Merging to `main` does not publish a release. The WAN IPv6 SSH boot window recorded below remains open.
 
+## Unreleased — WAN SSH boot window, second measurement
+
+The WAN IPv6 SSH boot window is still open. This is a second physical failure on the same development router. It is not a closure of the window. A post-boot firewall check is not a resolution, and this entry is not hardware-validated as a fix.
+
+Firmware BZ.6.6.118. WAN interface `ath5`. WAN IPv6 `fd1a:9826:66d0:bfe2:8eed:e1ff:fe6e:4666`. The installed build included the LCD recovery helper and the 0.9 Public Beta 2 version labels. Dual-stack WAN reboot monitoring failed.
+
+- First successful WAN IPv6 SSH: 21:33:47.458
+- Latest successful WAN IPv6 SSH: 21:34:41.964
+- at least 40 successful TCP connections
+- Exposure at least 54.506 seconds
+- No observed IPv4 management exposure in this run
+- No WAN connections to 8080 or 8443
+- Same behavior as the earlier measurement on this interface and address (83 connections, 51.589 seconds)
+
+### Installed build
+
+There was no pre-Dropbear control in any tree this install could have contained. `e87e1c9` adds the LCD helper and does not change Dropbear. `9dc571f` documents the first measurement and writes `/tmp/utr93-boot-order` inside the minute-cron service loop, immediately before `UTR_RC3`. That file is a marker for a listener that is already up. It was not assumed to be deployed. `27e4b45` is the LCD hardware note and does not change the installer. If the device was last written by the `e87e1c9` installer, it has the helper and the late guard, without the marker. If the installer was run again after `9dc571f`, it has the marker as well. Neither image binds SSH to the LAN address before firmware init starts Dropbear.
+
+### No listener-level mitigation
+
+No supported persistent configuration in this repository, or in the captured stock notes, restricts native Dropbear to the LAN address before it starts. The installers do not execute Dropbear. They do not write `sshd.*` or `iptables.*`. They do not install `rc.prestart`, `rc.poststart`, or an inittab change. Unofficial access-point property lists mention `sshd.N.ifname`; that list is not a capture from this UTR, and a wrong interface can stop LAN SSH. `rc.poststart` on older AirOS runs after services. This change does not disable IPv6 and does not call `cfgmtd -n`. Minute-cron firewall repair stays late, and that approach is insufficient.
+
+### Stock firmware
+
+UTR Enhanced does not start Dropbear and does not change its command line. No UTR firewall command runs during the measured window, so the accepting socket is the native one. `docs/RC4.md` already says removal can restore the native firmware's previous management exposure, including IPv6 SSH. Stock init already has this exposure. This add-on fails to cover it until cron. A boot with this software removed was not measured, so the stock duration after the first minute is not known. The absence of observed IPv4 exposure in this run is not proof that IPv4 is closed.
+
+### Disclosure
+
+This warrants a private security disclosure to Ubiquiti. The disclosure was not sent. Do not publish a release from this result. Detail is in `docs/WAN-BOOT-SSH.md`.
+
 ## Unreleased — WAN SSH during boot
 
 Continuous external TCP monitoring during a reboot of the development router, firmware BZ.6.6.118, WAN interface `ath5`, WAN IPv6 `fd1a:9826:66d0:bfe2:8eed:e1ff:fe6e:4666`:

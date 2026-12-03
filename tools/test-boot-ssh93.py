@@ -31,25 +31,40 @@ for needle in (
     'fd1a:9826:66d0:bfe2:8eed:e1ff:fe6e:4666',
     '21:08:10.531',
     '21:09:02.120',
+    '21:33:47.458',
+    '21:34:41.964',
     '83',
     '51.589',
+    '54.506',
+    'at least 40',
     '723',
     'docs/WAN-BOOT-SSH.md',
     'not hardware-validated',
     'Boot exposure is not gone',
     'before native Dropbear',
+    'no pre-Dropbear control',
+    'was not sent',
+    'Unreleased — Release engineering',
+    'Merging to `main` does not publish a release',
 ):
     require(needle in LOG, 'CHANGELOG missing ' + needle)
 
 lcd = LOG.split('## Unreleased — Independent LCD recovery', 1)
 require(len(lcd) == 2 and 'SIGKILL of `utr40-render`' in lcd[1], 'LCD changelog entry was dropped')
+require('within four seconds' in lcd[1] and 'within ten seconds' in lcd[1], 'LCD hardware note was dropped')
 wan = lcd[0]
 require('exposure is gone' not in wan.lower(), 'changelog claims the exposure is gone')
 require('vulnerability is fixed' not in wan.lower(), 'changelog claims the vulnerability is fixed')
+require('window is closed' not in wan.lower(), 'changelog claims the window is closed')
 require('is not hardware-validated as a fix' in wan, 'changelog lost the non-validation statement')
 
 for needle in (
     '51.589',
+    '54.506',
+    '21:33:47.458',
+    '21:34:41.964',
+    'at least 40',
+    'no pre-Dropbear control',
     'Successful WAN SSH connections',
     '723',
     'not proof of zero IPv4',
@@ -57,9 +72,11 @@ for needle in (
     '/etc/persistent/profile',
     'rc.prestart',
     'does not write `sshd.*`',
+    'cfgmtd -n',
     'ssh22=yes',
     'zero successful TCP connections to port 22',
     'not a hardware validation of a fix',
+    'was not sent',
     'br-lan',
     'IPv6 is not disabled',
 ):
@@ -83,8 +100,19 @@ require(boot_v05.index('/tmp/utr93-boot-order') < boot_v05.index('--guard-only')
 require('already started by firmware init' in boot_v05, 'boot block lost the Dropbear limit')
 require('rc.prestart' not in V05 and 'rc.poststart' not in V05, 'installer gained an unproven boot hook')
 
-require('51.589' in README and 'docs/WAN-BOOT-SSH.md' in README, 'README does not point at the measured window')
+require('51.589' in README and '54.506' in README and 'docs/WAN-BOOT-SSH.md' in README, 'README does not point at the measured window')
+require('no pre-Dropbear control' in README, 'README lost the installed-build finding')
+for path in ('AGENTS.md', 'SECURITY.md', 'THREAT-MODEL.md', 'docs/SECURITY-TEST-PLAN.md', 'docs/RELEASE-CHECKLIST.md'):
+    body = text(path)
+    require('54.506' in body, path + ' dropped the second measurement')
+    require('remains open' in body or 'still open' in body or 'Status: open' in body, path + ' no longer says the window is open')
+require('within four seconds' in text('AGENTS.md'), 'AGENTS.md dropped the LCD hardware note')
 require('while true; do\n' in text('web/patch-lcd40.py'), 'LCD recovery anchor was edited')
+for path in ('web/utr-v05-install.sh', 'web/utr-v90-install.sh', 'web/patch-service90.py', 'tools/stock-config90.py', 'web/guard93.sh'):
+    body = text(path)
+    require('sshd.1.ifname=' not in body, path + ' writes an unproven sshd bind')
+    require('cfgmtd -n' not in body, path + ' uses cfgmtd -n')
+    require('disable_ipv6' not in body, path + ' disables IPv6')
 
 with tempfile.TemporaryDirectory() as d:
     d = Path(d)

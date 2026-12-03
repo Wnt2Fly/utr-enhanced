@@ -104,6 +104,19 @@ On `BZ.6.6.118`, WAN interface `ath5`, WAN IPv6 `fd1a:9826:66d0:bfe2:8eed:e1ff:f
 
 An earlier sampled IPv4 reboot monitor recorded 723 probes and zero successful connections. That sample is not proof of zero IPv4 boot exposure. Commit `9dc571f` records the limitation. The procedure for any future claim is `docs/WAN-BOOT-SSH.md`.
 
+A second dual-stack reboot failed the same way. The installed build included the LCD recovery helper and the Public Beta 2 labels. It had no pre-Dropbear control. `9dc571f` only adds a marker inside the minute-cron loop, and that marker was not assumed to be deployed. No supported `sshd.*` listen address, `rc.prestart`, or `rc.poststart` hook is present for this firmware. The disclosure to Ubiquiti is warranted and was not sent.
+
+| Observation | Value |
+|---|---|
+| First successful WAN IPv6 SSH | 21:33:47.458 |
+| Latest successful WAN IPv6 SSH | 21:34:41.964 |
+| Successful WAN IPv6 SSH connections | at least 40 |
+| Exposure | at least 54.506 seconds |
+| Observed IPv4 management exposure | none in this run |
+| WAN connections to 8080 or 8443 | none |
+
+Status remains open. A post-boot firewall check is not a resolution.
+
 ### Simultaneous LCD renderer and guard termination
 
 Status: one hardware run of the simultaneous SIGKILL path. Not a full regression close.
@@ -115,7 +128,7 @@ Commit `27e4b45` records one later 40-second test on `BZ.6.6.118`. Both custom p
 ## Unresolved limitations
 
 - No security audit has been completed. WAN isolation is not guaranteed.
-- The boot SSH window above remains open. There is no pre-Dropbear hook in this tree.
+- The boot SSH window above remains open. There is no pre-Dropbear hook in this tree. No listener-level mitigation was found. A private disclosure to Ubiquiti is warranted and was not sent.
 - LCD simultaneous-crash recovery has one 40-second hardware run on `BZ.6.6.118`. Renderer-only kill, other signals, reboot, and a repeated suite were not run.
 - Fresh stock trial, commit, and removal are not hardware-validated. Portable upgrade and repair are not implemented.
 - GitHub private vulnerability reporting still has to be enabled by the maintainer before a public launch.
