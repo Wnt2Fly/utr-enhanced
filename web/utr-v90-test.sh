@@ -85,10 +85,11 @@ result 'unauthenticated status denied' http 401 "$URL/status"
 result 'login without action header denied' http 401 -X POST "$URL/login"
 result 'invalid login rejected' http 401 -X POST -H 'X-UTR-Action: 1' -H 'X-UTR-Login: invalid' "$URL/login"
 result 'valid login accepted' http 204 -K "$T/login" -X POST -c "$T/cookie" "$URL/login"
+# verifier_rejected calls http, which replaces $T/headers. Read the login cookie before that.
+result 'cookie security attributes' grep -Eiq '^Set-Cookie: __Host-utr90=[0-9a-f]{64}; Max-Age=28800; Path=/; Secure; HttpOnly; SameSite=Strict' "$T/headers"
 result 'stored verifier cannot authenticate' verifier_rejected
 result 'credential and key modes 0600' ssh utr 'B=/etc/persistent/utr-enhanced/v05; for f in auth-token auth-secret utr.key; do m=$(stat -c %a "$B/$f"); [ "$m" = 600 ] || exit 1; done'
 result 'local credential files are mode 0600' bash -c 'for f in "$1" "$2" "$3"; do m=$(stat -c %a "$f"); [ "$m" = 600 ] || exit 1; done' bash "$T/original-token" "$T/auth" "$T/login"
-result 'cookie security attributes' grep -Eiq '^Set-Cookie: __Host-utr90=[0-9a-f]{64}; Max-Age=28800; Path=/; Secure; HttpOnly; SameSite=Strict' "$T/headers"
 result 'session authenticates dashboard' http 200 -b "$T/cookie" "$URL/"
 result 'session authenticates status' http 200 -b "$T/cookie" "$URL/status"
 result 'session action requires CSRF header' http 404 -b "$T/cookie" -X POST "$URL/action/save"
