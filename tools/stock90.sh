@@ -58,6 +58,7 @@ case "$MODE" in
   files=(utr-web.gz utr-gateway-lan status.sh action.sh apply.sh health09.sh scan11.sh recovery11.sh connect20.sh scan20.sh display30.sh tools30.sh)
   mkdir "$S/v05"
   for f in "${files[@]}"; do [[ -f "$D/v05/$f" && ! -L "$D/v05/$f" ]] || fail "Missing $f"; cp "$D/v05/$f" "$S/v05/"; done
+  if [[ -f "$D/v05/lcd-recover40.sh" && ! -L "$D/v05/lcd-recover40.sh" ]]; then cp "$D/v05/lcd-recover40.sh" "$S/v05/"; fi
   [[ -f "$D/service.sh" && ! -L "$D/service.sh" ]] || fail 'Missing service'; cp "$D/service.sh" "$S/"
   # Compare against manifest without executing arbitrary manifest paths.
   (cd "$S" && python3 "$ROOT/tools/runtime-manifest.py") > "$S/calculated"

@@ -81,7 +81,7 @@ Custom screens include network, traffic, system, VPN, clock, branding, route and
 | **Clock** | **Branding** | **Route** | **Memory** |
 | ![Clock](docs/images/lcd-clock-v79.png) | ![Branding](docs/images/lcd-branding-v79.png) | ![Route](docs/images/lcd-route-v79.png) | ![Memory](docs/images/lcd-memory-v79.png) |
 
-Continuous rendering is opt-in. Save & Apply starts the playlist; explicit flash save retains settings. Stock mode is the default on reboot unless the experimental boot option is enabled and saved. Native motion/timeout behavior is suspended during custom rendering. The heartbeat watchdog attempts to return to stock if the renderer fails.
+Continuous rendering is opt-in. Save & Apply starts the playlist; explicit flash save retains settings. Stock mode is the default on reboot unless the experimental boot option is enabled and saved. Native motion/timeout behavior is suspended during custom rendering. The heartbeat guard resumes the native display if the renderer fails. If the renderer and guard are both gone, the service watchdog resumes only the native processes it recorded by pid and start time, then restarts a continuous playlist. That watchdog path has not been hardware-validated.
 
 ## Administration
 

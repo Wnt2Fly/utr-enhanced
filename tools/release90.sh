@@ -9,6 +9,7 @@ B=/etc/persistent/utr-enhanced
 files=(utr-web.gz utr-gateway-lan status.sh action.sh apply.sh health09.sh scan11.sh recovery11.sh connect20.sh scan20.sh display30.sh tools30.sh)
 ssh -T -o BatchMode=yes utr 'test "$(id -u)" = 0 && test "$(cat /etc/version)" = BZ.6.6.118 && grep -q "@@ tunnel80" /etc/persistent/utr-enhanced/v05/status.sh'
 for f in "${files[@]}"; do scp -q -O "utr:$B/v05/$f" "$OUT/v05/$f"; done
+if ssh -T -o BatchMode=yes utr "test -f $B/v05/lcd-recover40.sh"; then scp -q -O "utr:$B/v05/lcd-recover40.sh" "$OUT/v05/lcd-recover40.sh"; fi
 scp -q -O "utr:$B/service.sh" "$OUT/service.sh"
 # Do not export the device-specific v05/service.sh, settings, profiles, keys or certificate.
 gzip -t "$OUT/v05/utr-web.gz"

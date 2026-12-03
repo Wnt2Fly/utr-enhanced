@@ -26,7 +26,7 @@ assert 'mode 0600 required on $f' in install
 for name in ('auth-token', 'auth-secret', 'utr.key', 'curl-auth.conf', 'persistent.tar.gz'):
     assert name in install
 
-# The seven-file set plus apply.sh, connect20.sh, and both service.sh copies.
+# The seven-file set plus apply.sh, connect20.sh, lcd-recover40.sh, and both service.sh copies.
 with tempfile.TemporaryDirectory() as d:
     d = Path(d)
     build, old = d / 'build', d / 'original'
@@ -38,6 +38,7 @@ with tempfile.TemporaryDirectory() as d:
     (build/'service.sh').write_bytes(b'S' * 100)
     (build/'apply.sh').write_bytes(b'A' * 50)
     (build/'connect20.sh').write_bytes(b'C' * 30)
+    (build/'lcd-recover40.sh').write_bytes(b'L' * 10)
     (old/'service.sh').write_bytes(b's' * 90)
     (old/'service-v05.sh').write_bytes(b'')
     (old/'apply.sh').write_bytes(b'a' * 40)
@@ -47,7 +48,7 @@ with tempfile.TemporaryDirectory() as d:
 set -euo pipefail
 cd "$1"
 FILES=(utr-web.gz utr-gateway-lan status.sh action.sh health09.sh display30.sh tools30.sh)
-NEW=$(wc -c "${FILES[@]}" apply.sh connect20.sh service.sh | awk 'END{print $1}')
+NEW=$(wc -c "${FILES[@]}" apply.sh connect20.sh service.sh lcd-recover40.sh | awk 'END{print $1}')
 NEW=$((NEW + $(wc -c < service.sh)))
 OLD=$(cd ../original && wc -c "${FILES[@]}" apply.sh connect20.sh service.sh service-v05.sh | awk 'END{print $1}')
 OLD_TOKEN=$(wc -c < ../original/auth-token); NEW_TOKEN=$OLD_TOKEN
@@ -59,7 +60,7 @@ echo $((NEW-OLD))
     out = run(['bash', '-c', script, 'bash', str(build)])
     files_new = sum(100 + i for i in range(7))
     files_old = sum(80 + i for i in range(7))
-    expect = (files_new + 100 + 100 + 50 + 30 + 100 + 64) - (files_old + 90 + 0 + 40 + 20 + 44 + 0)
+    expect = (files_new + 100 + 100 + 50 + 30 + 10 + 100 + 64) - (files_old + 90 + 0 + 40 + 20 + 44 + 0)
     assert int(out.stdout.strip()) == expect, (out.stdout, expect)
 
 run(['bash', '-c', r'''

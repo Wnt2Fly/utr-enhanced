@@ -1,5 +1,28 @@
 # Changelog
 
+## Unreleased — Independent LCD recovery
+
+Hardware testing of 0.9 Public Beta 2 confirmed a defect in custom LCD crash recovery. The fix below is source and host-test only. It has not been run on the router. The Public Beta 2 hardware results later in this file are unchanged.
+
+### Confirmed defect
+
+On the development router, firmware BZ.6.6.118:
+
+- SIGKILL of `utr40-render` only: `lcm-display` and `ulcmd` resumed within two seconds and stayed healthy. Continuous custom rendering restarted about 22 seconds later.
+- SIGKILL of `utr40-render` and `utr40-guard` together: both custom processes died. `lcm-display` and `ulcmd` stayed stopped through 15 checks over 30 seconds. Nothing else resumed them.
+
+The guard is a child of the renderer session. It is the only process that was resuming the native display. Killing both leaves the renderer lock free and the native processes stopped.
+
+### Fix
+
+- The renderer writes `/tmp/utr40-owned` before it stops `lcm-display` and `ulcmd`. Each line is the process name, pid, and `/proc` start time.
+- The persistent service watchdog calls `lcd-recover40.sh` on every pass. That script is supervised independently of the renderer and the guard.
+- Recovery takes the existing renderer flock (`/tmp/utr40-display.lock`) with a non-blocking exclusive lock. If the renderer or the guard still holds it, recovery does nothing.
+- A free lock with a matching ownership record means custom rendering was abandoned. Recovery sends SIGCONT only to a stopped process whose name and start time still match. A reused pid, a different command name, or a process this software did not stop is left alone.
+- A stock request (`/tmp/utr40-display.stop`) still resumes those processes and does not restart the playlist. The continuous marker is removed only for that stock path, so a renderer-only crash can still restore the saved playlist.
+- After the native processes are running again, a remaining `/tmp/utr94-continuous` marker and a non-empty saved playlist start one `--lcd-continue` pass. No reboot and no flash write are required.
+- The ownership record and the continuous marker stay in `/tmp`. The persistent addition is one copy of `lcd-recover40.sh` plus a short call in both `service.sh` copies. Firewall and network rules are not modified.
+
 ## 0.9.0-beta.2 — Security, Reliability and Hardware Validation
 
 UTR Enhanced 0.9 Public Beta 2 is the work merged after Public Beta 1 (`v0.9.0-beta.1`) through pull request 8 (`1de943a`). It covers credential storage, authentication, firewall handling, SSH key reconciliation, wireless passphrase handling, the HTTPS gateway deadline, watchdog lifecycle, installer recovery, regression tests, and version labels. It does not mean every vulnerability is resolved. Source changes below are what those commits implement. The hardware section is separate and records completed runs on one development router with firmware BZ.6.6.118.
