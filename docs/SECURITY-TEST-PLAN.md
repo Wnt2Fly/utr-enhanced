@@ -1,0 +1,154 @@
+# Security test plan
+
+This plan is permanent. It tells a reviewer which checks exist, which level they are, and which defects are still open. Commands below are the CI gates. A hardware case is not given a passing job.
+
+Read `THREAT-MODEL.md` for the assets and the boundaries, and `docs/RELEASE-CHECKLIST.md` before a downloadable release.
+
+## Levels
+
+| Level | Examples | Not this level |
+|---|---|---|
+| Source-level | `tools/test-boot-ssh93.py` reads the guard, the cron schedule, and the changelog and fails if the boot window is described as closed. | A probe of `ath5`. |
+| Simulated | `tools/test-guard93.py` and `tools/test-v05-firewall.py` drive a fake `iptables`. `tools/test-session90.py` and `tools/test-loop90.py` compile the parsers on the host. The fuzzer sends malformed requests to those parsers. | The router's `ip6tables`. |
+| Physical hardware | A named router, firmware, interface, and log. | CI on `ubuntu-24.04`. |
+
+Every security-sensitive change adds three tests at the deepest level the change can reach without a router, and names the hardware gap when the device is required:
+
+- Positive: the allowed principal, family, or recovery path succeeds.
+- Negative: a wrong secret, duplicate header, missing flag, or unauthorized caller is rejected.
+- Failure-mode: lock contention, a short read, a crashed peer, or a refused command fails closed or takes the documented recovery path.
+
+Do not delete or loosen an existing assertion to land the change.
+
+## What every change considers
+
+| Topic | Host evidence already in the tree | Still needs hardware or a person |
+|---|---|---|
+| Authentication | `tools/test-session90.py`, `tools/test-cred90.py` | Timing of 100,000 PBKDF2 rounds on the device. |
+| Authorization | Session and loopback tests reject the stored verifier and a missing `auth-secret`. | A second local process on the router. |
+| Privilege separation | Source review of the root service and the uninstrumented gateway link. | Not covered by host ASan. |
+| Credential exposure | Mode `0600` checks in `tools/test-cred90.py` and `tools/test-keys90.py`. | Backup files and the stock wireless argument list on the device. |
+| IPv4 and IPv6 | Guard tests apply both `iptables` and `ip6tables` names against a mock. | Upstream probes of both families. |
+| Startup ordering | `tools/test-boot-ssh93.py` checks the minute cron and the `ssh22` record. | The boot probe in `docs/WAN-BOOT-SSH.md`. |
+| Concurrent operations | Watchdog, xtables lock, and LCD flock tests. | Two administrators at once on the device. |
+| Malformed inputs | Session, loopback, and the HTTP fuzzer. | A hostile client against the TLS listener. |
+| Resource exhaustion | Login lockout in the session test. Fuzzer RSS and timeout caps. | Flash-full and CPU behavior on the device. |
+| Process crashes | `tools/test-lcd-recover40.py`, `tools/test-watchdog90.py`. | The uncovered LCD scenarios below. One simultaneous SIGKILL run is already recorded. |
+| Persistent storage | Save and credential projection tests. | `cfgmtd` readback on a router. |
+| Recovery | Rollback text and watchdog restart tests. | Trial failure, owned removal, and reboot on a spare router. |
+
+## CI commands
+
+Run from the repository root. Packages used in GitHub Actions are ShellCheck, cppcheck, gcc, clang, `libclang-rt`, and `g++`.
+
+```bash
+bash tools/ci/host-tests.sh
+bash tools/ci/shellcheck.sh
+python3 tools/ci/scan-secrets.py
+bash tools/ci/analyze-c.sh
+bash tools/ci/sanitize-host.sh
+bash tools/ci/fuzz-http.sh
+```
+
+`bash tools/ci/host-tests.sh` runs every `tools/test-*.py`. That includes `tools/test-lcd-recover40.py` and `tools/test-boot-ssh93.py`. The boot test passes when the window is still described as open. A pass is not a closed window.
+
+### Host unit tests
+
+Source-level and simulated. No router. Also rejects a workflow that publishes a GitHub release.
+
+### ShellCheck
+
+Errors fail. Warnings fail when a file's count for a code is above `tools/ci/shellcheck-baseline.txt`. Current baseline, which is not a clean result:
+
+- `tools/backup80.sh` SC2174
+- `tools/reboot90.sh` SC2034 and SC2174
+- `tools/release90.sh` SC2174
+
+`web/guard93.sh` and `web/restore-keys.sh` have no shebang because they are embedded shell. CI invokes ShellCheck with `-s sh` for those two files. Do not add a shebang that would change how they are sourced.
+
+### Working-tree secret scan
+
+`python3 tools/ci/scan-secrets.py` scans tracked text for private keys, GitHub tokens, `AKIA` cloud keys, and a long `admin:` Basic bearer. It also flags tracked secret filenames. It skips image suffixes. It does not print a matched secret.
+
+`tools/audit-beta.py` walks all git objects and exits non-zero when it sees images or candidate secrets. That exit is a review queue, not a CI failure to be silenced. Run it before a release and read every line.
+
+### C analysis
+
+`bash tools/ci/analyze-c.sh` compiles `web/utr-web.c`, `web/test.c`, and the HTTP parser translation unit with `-Wall -Wextra -Wformat=2 -Wformat-security -Werror`. The parser unit suppresses `-Wno-unused-function` and `-Wno-misleading-indentation` because `web/session90.h` is a block of static functions and one `if` that returns on the same line as the next declaration. Those suppressions are style, not a bounds proof.
+
+cppcheck runs at warning, portability, and performance on `web/*.c` and `web/*.h`. It suppresses `arrayIndexOutOfBoundsCond` on `web/session90.h` lines 92 and 93, and `arrayIndexThenCheck` on line 92. Cppcheck inlines the short token path and then treats the general length check as an out-of-bounds read. Any other cppcheck warning fails the job.
+
+Not in this gate, and not reported as clean:
+
+- `web/gateway.c` and `web/gateway-lan.c` declare 32-bit freestanding `strlen`. Host `-Werror` does not apply. cppcheck still parses them. `auth.h` is gitignored. The 9.0 gateway is the installer rewrite, not a second translation unit.
+- `web/libc-stub.c`, `web/gateway-stub.c`, `web/https-test.c`, and `web/tls-test.c` are link and bring-up stubs.
+- `./web/build-host.sh` is the ARM cross-compile. CI does not run it.
+
+### Host sanitizers
+
+`bash tools/ci/sanitize-host.sh` puts a `cc` wrapper on `PATH` that calls `gcc -fsanitize=address,undefined`. It then runs the existing session and loopback tests unchanged. A failure is a failure. The other Python suites do not compile C, so they are not inside this sanitizer run.
+
+### HTTP parser fuzz
+
+`bash tools/ci/fuzz-http.sh` builds `tools/fuzz/http_parser_fuzz.c` with libFuzzer, ASan, and UBSan. Each input is copied, capped at 8192 bytes, and NUL-terminated, which matches the checked-in gateway buffer. The target calls `s90_header`, `s90_flag`, `s90_root_redirect`, `s90_lookup`, `s90_basic`, `s90_login`, `loop90_ok`, and `length20`. `length20` is extracted from `web/utr-v90-install.sh` at build time. The script does not edit that installer. It does not call `s90_sync`, so it does not run 100,000 PBKDF2 rounds.
+
+The job uses `-max_len=8192`, `-max_total_time=20`, and `-timeout=10`. Seeds are `tools/fuzz/corpus/`. A crash fails CI. Twenty seconds is a regression run, not an exhaustive campaign, and it does not speak to the TLS stack or the generated backend's action router.
+
+## Permanent hardware regression suite
+
+`bash tools/hardware-regression.sh` prints this list and exits 2. CI must not call it. Record a device run in the release notes. Until that record exists, the status below stays as written.
+
+### REG-WAN-SSH-BOOT
+
+Status: open. Not a fix. Not hardware-validated as closed.
+
+Confirmed on the development router, firmware `BZ.6.6.118`, WAN interface `ath5`, WAN IPv6 `fd1a:9826:66d0:bfe2:8eed:e1ff:fe6e:4666`:
+
+- First successful WAN SSH: 21:08:10.531
+- Last successful WAN SSH: 21:09:02.120
+- 83 successful WAN SSH connections
+- Exposure window: 51.589 seconds
+- No successful connections to 8080 or 8443 during that window
+- A separate IPv4 sample of 723 probes and zero successes is not proof of zero IPv4 boot exposure
+
+Source-level check: `python3 tools/test-boot-ssh93.py`. It fails if the changelog or `docs/WAN-BOOT-SSH.md` drops the measurement, and it simulates the `ssh22` order record. It does not connect to a WAN address.
+
+Physical retest: follow `docs/WAN-BOOT-SSH.md` from a host upstream of the WAN interface. A claim that the window is closed requires zero successful TCP connections to port 22 on the WAN IPv6 address for the whole boot, including before `/tmp/utr93-boot-order` exists, on both a cold power cycle and a software reboot, plus the same continuous IPv4 probe. `ssh22=yes` means that boot did not close the pre-Dropbear window. Steady-state `tools/wan93.ps1` does not measure it.
+
+### REG-LCD-DUAL-KILL
+
+Status: one recorded hardware run of the simultaneous SIGKILL. Host tests still run in CI. The case is not closed for the scenarios that run did not cover.
+
+Confirmed defect on `BZ.6.6.118`, before commit `e87e1c9` was on the router:
+
+- `SIGKILL` of `utr40-render` only: `lcm-display` and `ulcmd` resumed within about two seconds.
+- `SIGKILL` of `utr40-render` and `utr40-guard` together: both custom processes died, and `lcm-display` and `ulcmd` stayed in state `T` through 15 checks over 30 seconds.
+
+Simulated check: `python3 tools/test-lcd-recover40.py`. CI runs it. A pass means the host model of the flock and the ownership record behaves as written.
+
+Recorded hardware run, commit `27e4b45`, development router, firmware `BZ.6.6.118`, 40 seconds:
+
+- Both `utr40-render` and `utr40-guard` were SIGKILLed.
+- The independent watchdog restored `lcm-display` and `ulcmd` within four seconds.
+- Continuous custom rendering restarted within ten seconds with new renderer and guard pids and stayed active for the rest of that test.
+- The changelog records that previously confirmed simultaneous-crash defect as resolved in this tested scenario.
+
+That run does not cover a renderer-only kill, other signals, reboot, or a repeated suite. It does not close `REG-WAN-SSH-BOOT`.
+
+Still required before this regression case can be called fully revalidated:
+
+1. Repeat the simultaneous SIGKILL on a standard UTR running this recovery code. Without a reboot and without a flash write, `lcm-display` and `ulcmd` leave state `T` and stay running. A reused pid or a process this software did not stop is not signaled.
+2. Repeat a renderer-only kill and confirm the native processes still return.
+3. Record firmware, commands, and timestamps for any run beyond the single 40-second result above. Until those records exist, write "one 40-second simultaneous SIGKILL; other crash paths not run."
+
+## Release hardware that is not a regression case
+
+These are required before a downloadable release and are also absent from CI:
+
+- Fresh installation: `install.sh check`, `trial --confirm-stock`, `commit --confirm-flash` on a separate stock router.
+- Upgrade from the previous install, then a forced failure whose rollback restores the previous application files.
+- Reboot, then LAN SSH, LAN HTTPS, native LCD, `iptables`, and `ip6tables`.
+- Owned removal and a reboot, with native management exposure understood before an untrusted uplink.
+- Artifact reproducibility for the tarball that would be downloaded: revision, toolchain, checksums, and no native firmware.
+
+Keep LAN access and a private backup for each of those runs. Do not factory-reset the development router to obtain them.

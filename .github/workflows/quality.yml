@@ -1,0 +1,68 @@
+# Host quality gates only. Merging to main does not publish a GitHub release.
+name: Quality gates
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  host-tests:
+    name: Host unit tests
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run host tests
+        run: bash tools/ci/host-tests.sh
+
+  shellcheck:
+    name: ShellCheck
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install ShellCheck
+        run: sudo apt-get update && sudo apt-get install -y shellcheck
+      - name: Run ShellCheck
+        run: bash tools/ci/shellcheck.sh
+
+  secrets:
+    name: Working-tree secret scan
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Scan tracked text
+        run: python3 tools/ci/scan-secrets.py
+
+  c-analysis:
+    name: C analysis
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install analyzers
+        run: sudo apt-get update && sudo apt-get install -y cppcheck gcc
+      - name: Analyze C
+        run: bash tools/ci/analyze-c.sh
+
+  sanitizers:
+    name: Host sanitizers
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install gcc
+        run: sudo apt-get update && sudo apt-get install -y gcc
+      - name: Run ASan and UBSan suites
+        run: bash tools/ci/sanitize-host.sh
+
+  http-fuzz:
+    name: HTTP parser fuzz
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install clang
+        run: sudo apt-get update && sudo apt-get install -y clang python3 g++
+      - name: Fuzz HTTP parsers
+        run: bash tools/ci/fuzz-http.sh

@@ -148,7 +148,7 @@ if [[ "$MODE" == --controls ]]; then
  log 'Controlled client label and password rotation tests; no flash writes. Do not edit settings during this run.'
  MAC=$(python3 -c 'import secrets; print("02:"+":".join(f"{x:02x}" for x in secrets.token_bytes(5)))')
  # Reserve a random local MAC and never touch existing entries.
- if ssh utr "test -r '$B/aliases80' && grep -qi '^$MAC[[:space:]]' '$B/aliases80'"; then skip 'test MAC collision'; else
+ if ssh utr "test -r '$B/aliases80' && grep -qi '^${MAC}[[:space:]]' '$B/aliases80'"; then skip 'test MAC collision'; else
    printf 'alias\n%s\nUTR Test Label\n' "$MAC" > "$T/alias-add"
    printf 'alias\n%s\n-\n' "$MAC" > "$T/alias-delete"
    TEST_ALIAS=1
