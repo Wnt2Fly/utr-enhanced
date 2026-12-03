@@ -45,4 +45,4 @@ t=t[:a]+replacement+t[b:]
 for path,data in [(p,s),(q,t)]:
     subprocess.run(['bash','-n'],input=data,text=True,check=True)
 for path,data in [(p,s),(q,t)]: path.write_text(data)
-print('Updated RC4 developer validation; no router changes.')
+print('Updated developer validation; no router changes.')

@@ -1,6 +1,6 @@
-# Release candidate installation and removal tooling
+# UTR Enhanced 0.9 Public Beta 2 installation and removal tooling
 
-**Experimental; the application runtime is 9.0.** Do not use on the existing development router, except for export and reboot testing. No second stock router has been tested. Firmware BZ.6.6.118, standard UTR, default 192.168.29.1/24 LAN only. The trial is not a security sandbox: native firmware or the dashboard can write flash. Do not operate settings during a trial. Have physical recovery access, verified SSH host key and a known factory recovery procedure. No public redistribution until source/asset license and security review.
+**Experimental; the application runtime is UTR Enhanced 0.9 Public Beta 2 (0.9.0-beta.2).** Do not use on the existing development router, except for export and reboot testing. No second stock router has been tested. Firmware BZ.6.6.118, standard UTR, default 192.168.29.1/24 LAN only. The trial is not a security sandbox: native firmware or the dashboard can write flash. Do not operate settings during a trial. Have physical recovery access, verified SSH host key and a known factory recovery procedure. No public redistribution until source/asset license and security review.
 
 ## On the existing development device
 
@@ -10,7 +10,7 @@ python3 tools/test-release90.py
 ./tools/reboot90.sh --confirm-reboot
 ```
 
-The export defaults to `~/utr-release-artifacts/utr-90-runtime`; it refuses to overwrite. Only explicitly allowlisted application scripts and ARM executables are fetched, no settings, passwords, certificates, VPN secrets or native firmware. The manifest is integrity checking, not a signature. Review the exported scripts and embedded assets before sharing. Reboot checks refuse runtime/saved differences in the app and supported settings. The reboot requires physical access, no active custom LCD and no concurrent changes. It creates a private backup first. The existing 9.0 tests are rerun after boot. It does not test WAN isolation or forwarding.
+The export defaults to `~/utr-release-artifacts/utr-90-runtime`; it refuses to overwrite. Only explicitly allowlisted application scripts and ARM executables are fetched, no settings, passwords, certificates, VPN secrets or native firmware. The manifest is integrity checking, not a signature. Review the exported scripts and embedded assets before sharing. Reboot checks refuse runtime/saved differences in the app and supported settings. The reboot requires physical access, no active custom LCD and no concurrent changes. It creates a private backup first. The existing tests are rerun after boot. It does not test WAN isolation or forwarding.
 
 ## On a second, stock device (not yet hardware-tested)
 
@@ -39,7 +39,7 @@ Restore stock display first, verify local SSH recovery, then run:
 ./tools/stock90.sh remove --confirm-remove
 ```
 
-Removal refuses legacy installations, changed owned cron entries, or extra jobs in the owned slot. It stops the app, removes its dedicated firewall chain, removes the owned startup records and checks flash readback. Removed files remain in a temporary private router directory until reboot. Explicit user changes to native networking, credentials, VPN configuration or runtime driver settings are not reverted. Reboot and verify stock connectivity separately. A failure after the service is stopped may require manual recovery; retain private backups and do not factory reset automatically. Do not treat this candidate as a supported uninstaller yet.
+Removal refuses legacy installations, changed owned cron entries, or extra jobs in the owned slot. It stops the app, removes its dedicated firewall chain, removes the owned startup records and checks flash readback. Removed files remain in a temporary private router directory until reboot. Explicit user changes to native networking, credentials, VPN configuration or runtime driver settings are not reverted. Reboot and verify stock connectivity separately. A failure after the service is stopped may require manual recovery; retain private backups and do not factory reset automatically. Do not treat this beta as a supported uninstaller yet.
 
 ## Outstanding release gates
 

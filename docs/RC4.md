@@ -1,5 +1,7 @@
 # UTR Enhanced 9.0 RC4 — upgrade candidate
 
+This note describes the earlier RC4 development candidate. The current release is UTR Enhanced 0.9 Public Beta 2 (`0.9.0-beta.2`, tag `v0.9.0-beta.2`). On-device names such as the `UTR_RC3` firewall chain are unchanged.
+
 Supported development target: standard UTR, BZ.6.6.118, current 9.0 RC3 installation. Run on Office Ubuntu from the existing source repository. Keep physical recovery access and avoid concurrent administrative actions during installation.
 
 - Management rules retain the existing UTR_RC3 chain name so removal and rollback recognize ownership. Guard operations use an advisory lock, remove only exact duplicate INPUT jumps, and require exactly one first-position jump plus the expected owned chain contents. Native firewall initialization can still create short gaps; this is periodic enforcement, not a guarantee of continuous boot-time isolation. DNS, routing and forwarding are not modified.

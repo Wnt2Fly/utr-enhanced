@@ -10,4 +10,4 @@
 - [ ] Capture and redact latest screenshots; review install and recovery documentation.
 - [ ] Build and verify private runtime candidate; publish only after release gates and explicit maintainer approval.
 
-`./tools/release90.sh NEW_DIRECTORY` exports a private candidate, not an approved public binary. The GitHub repository must remain private until review. The application is still a 9.0 RC, not an already released 1.0 beta.
+`./tools/release90.sh NEW_DIRECTORY` exports a private candidate, not an approved public binary. The GitHub repository must remain private until review. The application is UTR Enhanced 0.9 Public Beta 2, not a 1.0 release.

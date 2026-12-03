@@ -8,10 +8,10 @@ UTR-Enhanced is an unofficial local HTTPS dashboard and LCD renderer for the Uni
 
 **A local web dashboard and custom LCD experience for the UniFi Travel Router, running alongside its original firmware.**
 
-[Download 9.0 Public Beta 1](https://github.com/Wnt2Fly/utr-enhanced/releases/tag/v9.0-beta1) · [Installation](#requirements) · [Display Studio](#display-studio) · [Recovery and security](#recovery-and-security)
+[Download UTR Enhanced 0.9 Public Beta 2](https://github.com/Wnt2Fly/utr-enhanced/releases/tag/v0.9.0-beta.2) · [Installation](#requirements) · [Display Studio](#display-studio) · [Recovery and security](#recovery-and-security)
 
 > [!WARNING]
-> **Experimental public beta — spare hardware only.** RC4 passed 59 integration and 107 browser checks after reboot on one development router. Fresh stock installation and removal are not hardware-validated. Root SSH and persistent configuration changes are required. Do not install on a router you depend on for travel, work or emergency connectivity. Keep a private backup and independent recovery access.
+> **Experimental public beta — spare hardware only.** UTR Enhanced 0.9 Public Beta 2 passed 59 integration and 107 browser checks after reboot on one development router. Fresh stock installation and removal are not hardware-validated. Root SSH and persistent configuration changes are required. Do not install on a router you depend on for travel, work or emergency connectivity. Keep a private backup and independent recovery access.
 
 ![Overall status dashboard 7.9; network identifiers redacted](docs/images/overall-status-v79.png)
 
@@ -128,27 +128,27 @@ Host utr
     User ui
 ```
 
-Verify the router host key independently before trusting it. If the installed SSH server requires older algorithms, use narrowly scoped options for this alias only after checking the host key. Verify `ssh -o BatchMode=yes utr id -u` returns `0`. Use `export UTR_TARGET=other-alias` if necessary. Password prompting is intentionally not supported by this candidate.
+Verify the router host key independently before trusting it. If the installed SSH server requires older algorithms, use narrowly scoped options for this alias only after checking the host key. Verify `ssh -o BatchMode=yes utr id -u` returns `0`. Use `export UTR_TARGET=other-alias` if necessary. Password prompting is intentionally not supported by this beta.
 
 ## Download and verify the public beta
 
-Download the [runtime archive](https://github.com/Wnt2Fly/utr-enhanced/releases/download/v9.0-beta1/utr-enhanced-beta1.tar.gz) and [SHA256SUMS](https://github.com/Wnt2Fly/utr-enhanced/releases/download/v9.0-beta1/SHA256SUMS) from the [release page](https://github.com/Wnt2Fly/utr-enhanced/releases/tag/v9.0-beta1). In the download directory:
+Download the [runtime archive](https://github.com/Wnt2Fly/utr-enhanced/releases/download/v0.9.0-beta.2/utr-enhanced-beta2.tar.gz) and [SHA256SUMS](https://github.com/Wnt2Fly/utr-enhanced/releases/download/v0.9.0-beta.2/SHA256SUMS) from the [v0.9.0-beta.2 release page](https://github.com/Wnt2Fly/utr-enhanced/releases/tag/v0.9.0-beta.2). In the download directory:
 
 ```bash
 # Linux (verify the runtime entry only)
-grep '  utr-enhanced-beta1.tar.gz$' SHA256SUMS | sha256sum -c -
+grep '  utr-enhanced-beta2.tar.gz$' SHA256SUMS | sha256sum -c -
 # macOS alternative
-# grep '  utr-enhanced-beta1.tar.gz$' SHA256SUMS | shasum -a 256 -c -
+# grep '  utr-enhanced-beta2.tar.gz$' SHA256SUMS | shasum -a 256 -c -
 ```
 
 After a successful checksum check:
 
 ```bash
-tar -xzf utr-enhanced-beta1.tar.gz
-cd utr-enhanced-beta1
+tar -xzf utr-enhanced-beta2.tar.gz
+cd utr-enhanced-beta2
 ```
 
-The archive includes the precompiled RC4 runtime. See `RELINK.md` and `licenses/` inside it for source and licensing information.
+The archive includes the precompiled UTR Enhanced 0.9 Public Beta 2 runtime. See `RELINK.md` and `licenses/` inside it for source and licensing information.
 
 ## On a separate stock test router
 
@@ -178,11 +178,11 @@ Only installations created by this stock installer are eligible. This does not u
 
 ## Limitations
 
-Fresh trial, commit and removal have not been validated on physical hardware. The RC4 upgrade on the development router is validated separately. There is no portable upgrade or repair command in this candidate. Existing development installs should continue using their existing upgrade tooling. The current script retains the conservative 350000-byte estimate including a 20000-byte reserve. Initial installation and removal still need separate hardware testing; use only on a spare router.
+Fresh trial, commit and removal have not been validated on physical hardware. The UTR Enhanced 0.9 Public Beta 2 upgrade on the development router is validated separately. There is no portable upgrade or repair command in this beta. Existing development installs should continue using their existing upgrade tooling. The current script retains the conservative 350000-byte estimate including a 20000-byte reserve. Initial installation and removal still need separate hardware testing; use only on a spare router.
 
 ## Developer installation and validation
 
-Existing compatible developer installations use the Git-tracked developer upgrade tooling, not the public stock installer. `web/utr-v90-install.sh` does not prompt for a password. When the stored token is already an `s1$` or `p2$` verifier, set `UTR_ADMIN_PASSWORD` to the existing web admin password, or it exits with `Stored password verifier is not a login credential. Set UTR_ADMIN_PASSWORD to the web admin password.` It signs in as `admin` at https://192.168.29.1:8443. A legacy base64 bearer is used as-is. See [development toolkit](docs/TOOLKIT.md), [RC4 notes](docs/RC4.md) and [stock installation notes](docs/STOCK-INSTALL-90.md). Do not run archived installers sequentially on stock hardware. Developer builds require the ARM GNU cross-compiler and development dependencies. Verify host keys and maintain a private recovery backup.
+Existing compatible developer installations use the Git-tracked developer upgrade tooling, not the public stock installer. `web/utr-v90-install.sh` does not prompt for a password. When the stored token is already an `s1$` or `p2$` verifier, set `UTR_ADMIN_PASSWORD` to the existing web admin password, or it exits with `Stored password verifier is not a login credential. Set UTR_ADMIN_PASSWORD to the web admin password.` It signs in as `admin` at https://192.168.29.1:8443. A legacy base64 bearer is used as-is. See [development toolkit](docs/TOOLKIT.md), [developer upgrade notes](docs/RC4.md) and [stock installation notes](docs/STOCK-INSTALL-90.md). Do not run archived installers sequentially on stock hardware. Developer builds require the ARM GNU cross-compiler and development dependencies. Verify host keys and maintain a private recovery backup.
 
 ### Cross-compile utr-web and utr-gateway-lan
 
@@ -207,7 +207,7 @@ Outputs:
 
 `web/replay-runtime.py` applies the checked-in installers from v0.5 through v9.0 in order and stops before every SSH step. That includes `web/save90.py`, `web/patch-guard93.py`, `web/patch-service90.py`, `web/patch-keys90.py`, and `web/patch-connect20.py`. `display30.sh` and `tools30.sh` are the v9.0 heredocs in `web/utr-v90-install.sh`. The router still holds its own `auth-token`, certificate, and `system.cfg`; those files are created on the device and have no installer source.
 
-On December 2, 2026, RC4 passed 59 integration and 107 browser checks after reboot on BZ.6.6.118. The maintainer also reported passing controlled functional and external WAN tests. The first post-reboot HTTPS test failed transiently; a subsequent full run passed. These checks overlap, are not a security audit, and do not establish compatibility with other devices. Fresh trial/commit/removal, modified-library relinking and early-boot firewall protection remain unverified.
+On December 2, 2026, UTR Enhanced 0.9 Public Beta 2 passed 59 integration and 107 browser checks after reboot on BZ.6.6.118. The maintainer also reported passing controlled functional and external WAN tests. The first post-reboot HTTPS test failed transiently; a subsequent full run passed. These checks overlap, are not a security audit, and do not establish compatibility with other devices. Fresh trial/commit/removal, modified-library relinking and early-boot firewall protection remain unverified.
 
 ## Architecture and storage
 
@@ -216,7 +216,7 @@ Browser → LAN HTTPS gateway → loopback native HTTP backend → validated ope
 ## Recovery and security
 
 - Keep the installer-generated `releases/.../original` directory offline and private. It contains sensitive configuration, credentials and potentially private keys.
-- The RC4 developer upgrade installer performs native LCD handover automatically; restore stock before official firmware upgrades. If custom mode misbehaves, use Restore stock; if necessary use the verified SSH recovery path. Do not rely on the web interface as your only recovery mechanism.
+- The UTR Enhanced 0.9 Public Beta 2 developer upgrade installer performs native LCD handover automatically; restore stock before official firmware upgrades. If custom mode misbehaves, use Restore stock; if necessary use the verified SSH recovery path. Do not rely on the web interface as your only recovery mechanism.
 - The installer prints a local `rollback.sh` path to restore changed application files. This is not a full factory restore or a guarantee of recovery from every failure. Experimental clean-device removal is documented for installations owned by the new stock installer; legacy installations are intentionally refused. Fresh-stock removal hardware validation is outstanding.
 - Never expose the dashboard or SSH to the public Internet. Listener binding and the existing firewall are not substitutes for independent WAN/IPv6 isolation testing.
 - Use a unique strong web password. The on-disk login secret is a PBKDF2-HMAC-SHA256 verifier (`p2$`). The browser still sends the existing Basic bearer, and that stored verifier is not itself a login credential. An API request for `/` that sends it gets 401, not a login redirect. Loopback calls use a separate `auth-secret`. A failed rewrite leaves the previous verifier unchanged. Iteration count and the native TLS implementation were not timed or reviewed on hardware.
@@ -224,7 +224,7 @@ Browser → LAN HTTPS gateway → loopback native HTTP backend → validated ope
 
 ## Roadmap
 
-Not yet implemented or fully validated: fresh stock installation and removal, portable upgrades and repair, full restorable backups, persistent SSH password and key management, LAN/DHCP/DNS editing, DHCP reservations, SSID/password editing, advanced radio settings, VPN importing, firewall and port-forwarding controls, QoS/SQM, timed network rollback, boot acceleration, UTR-LR support, and experimental persistent custom display startup with native power behavior. Client naming is available in RC4.
+Not yet implemented or fully validated: fresh stock installation and removal, portable upgrades and repair, full restorable backups, persistent SSH password and key management, LAN/DHCP/DNS editing, DHCP reservations, SSID/password editing, advanced radio settings, VPN importing, firewall and port-forwarding controls, QoS/SQM, timed network rollback, boot acceleration, UTR-LR support, and experimental persistent custom display startup with native power behavior. Client naming is available in UTR Enhanced 0.9 Public Beta 2.
 
 ## Contributing and reporting issues
 
@@ -234,4 +234,4 @@ For now, feedback and controlled testing are more useful than broad installation
 
 Independent community project, not affiliated with or endorsed by Ubiquiti. UniFi, Teleport and Ubiquiti are names of their respective owner. Original firmware and native binaries remain subject to their respective terms. Original project code is offered under [MIT](LICENSE); see [third-party notices](THIRD-PARTY-NOTICES.md), [security policy](SECURITY.md) and [contributing](CONTRIBUTING.md). Do not redistribute proprietary firmware or private configuration.
 
-The [release page](https://github.com/Wnt2Fly/utr-enhanced/releases/tag/v9.0-beta1) includes application source and corresponding third-party source archives alongside the runtime. Both application executables were reproduced byte-for-byte with the recorded toolchain. See `RELINK.md` in the runtime archive for build and relinking guidance. Modified-library relinking remains unverified.
+The [v0.9.0-beta.2 release page](https://github.com/Wnt2Fly/utr-enhanced/releases/tag/v0.9.0-beta.2) includes application source and corresponding third-party source archives alongside the runtime. Both application executables were reproduced byte-for-byte with the recorded toolchain. See `RELINK.md` in the runtime archive for build and relinking guidance. Modified-library relinking remains unverified.
