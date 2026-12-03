@@ -7,40 +7,64 @@ guard93_rules() {
 guard93_one() {
  g=$1; mode=$2
  command -v "$g" >/dev/null || return 1
- actual=$("$g" -S UTR_RC3 2>/dev/null) || actual=''
+ actual=$(guard93_cmd "$g" -S UTR_RC3 2>/dev/null) || actual=''
  if [ "$mode" = remove ]; then
   [ -n "$actual" ] || return 0
   [ "$actual" = "$(guard93_rules)" ] || return 1
-  while "$g" -C INPUT -j UTR_RC3 2>/dev/null; do "$g" -D INPUT -j UTR_RC3 || return 1; done
-  "$g" -F UTR_RC3 && "$g" -X UTR_RC3; return
+  while guard93_cmd "$g" -C INPUT -j UTR_RC3 2>/dev/null; do guard93_cmd "$g" -D INPUT -j UTR_RC3 || return 1; done
+  guard93_cmd "$g" -F UTR_RC3 && guard93_cmd "$g" -X UTR_RC3; return
  fi
  if [ -z "$actual" ]; then
   [ "$mode" = apply ] || return 1
-  "$g" -N UTR_RC3 || return 1
-  if ! { "$g" -A UTR_RC3 -i lo -j RETURN && "$g" -A UTR_RC3 -i br-lan -j RETURN && "$g" -A UTR_RC3 -p tcp --dport 22 -j DROP && "$g" -A UTR_RC3 -p tcp --dport 8080 -j DROP && "$g" -A UTR_RC3 -p tcp --dport 8443 -j DROP; }; then
-   "$g" -F UTR_RC3; "$g" -X UTR_RC3; return 1
+  guard93_cmd "$g" -N UTR_RC3 || return 1
+  if ! { guard93_cmd "$g" -A UTR_RC3 -i lo -j RETURN && guard93_cmd "$g" -A UTR_RC3 -i br-lan -j RETURN && guard93_cmd "$g" -A UTR_RC3 -p tcp --dport 22 -j DROP && guard93_cmd "$g" -A UTR_RC3 -p tcp --dport 8080 -j DROP && guard93_cmd "$g" -A UTR_RC3 -p tcp --dport 8443 -j DROP; }; then
+   guard93_cmd "$g" -F UTR_RC3; guard93_cmd "$g" -X UTR_RC3; return 1
   fi
  fi
- [ "$("$g" -S UTR_RC3 2>/dev/null)" = "$(guard93_rules)" ] || return 1
+ [ "$(guard93_cmd "$g" -S UTR_RC3 2>/dev/null)" = "$(guard93_rules)" ] || return 1
  # Remove only exact owned jumps; never delete by numeric rule position.
- input=$("$g" -S INPUT) || return 1
+ input=$(guard93_cmd "$g" -S INPUT) || return 1
  count=$(printf '%s\n' "$input" | awk '$0=="-A INPUT -j UTR_RC3" {n++} END {print n+0}')
  if [ "$mode" = apply ]; then
   while [ "$count" -gt 1 ]; do
-   "$g" -D INPUT -j UTR_RC3 || return 1
+   guard93_cmd "$g" -D INPUT -j UTR_RC3 || return 1
    count=$((count-1))
   done
-  first=$("$g" -S INPUT | awk '/^-A INPUT / {print;exit}')
+  first=$(guard93_cmd "$g" -S INPUT | awk '/^-A INPUT / {print;exit}')
   if [ "$first" != '-A INPUT -j UTR_RC3' ]; then
-   if "$g" -C INPUT -j UTR_RC3 2>/dev/null; then "$g" -D INPUT -j UTR_RC3 || return 1; fi
-   "$g" -I INPUT 1 -j UTR_RC3 || return 1
+   if guard93_cmd "$g" -C INPUT -j UTR_RC3 2>/dev/null; then guard93_cmd "$g" -D INPUT -j UTR_RC3 || return 1; fi
+   guard93_cmd "$g" -I INPUT 1 -j UTR_RC3 || return 1
   fi
  fi
- "$g" -S INPUT | awk '/^-A INPUT / {n++; if ($0=="-A INPUT -j UTR_RC3") {c++; if(n==1) first=1}} END {exit !(first && c==1)}'
+ guard93_cmd "$g" -S INPUT | awk '/^-A INPUT / {n++; if ($0=="-A INPUT -j UTR_RC3") {c++; if(n==1) first=1}} END {exit !(first && c==1)}'
+}
+# Retry only the xtables lock. Other iptables errors stay immediate.
+guard93_cmd() {
+ bin=$1; shift
+ i=0
+ while [ "$i" -lt 5 ]; do
+  err=$(mktemp /tmp/utr93-xt.XXXXXX) || return 1
+  "$bin" "$@" 2>"$err"
+  rc=$?
+  if [ "$rc" -eq 0 ]; then rm -f "$err"; return 0; fi
+  if ! grep -q 'xtables lock' "$err"; then rm -f "$err"; return "$rc"; fi
+  rm -f "$err"
+  i=$((i+1))
+  [ "$i" -lt 5 ] || return 1
+  sleep 1
+ done
+ return 1
 }
 guard93() (
  exec 9>/tmp/utr93-guard.lock || exit 1
- flock -x 9 || exit 1
+ command -v flock >/dev/null 2>&1 || exit 1
+ i=0
+ while [ "$i" -lt 10 ]; do
+  flock -n -x 9 && break
+  i=$((i+1))
+  [ "$i" -lt 10 ] || exit 1
+  sleep 1
+ done
  rc=0
  for g93 in iptables ip6tables; do
   if guard93_one "$g93" "$1"; then echo "$g93=protected"; else echo "$g93=unverified"; rc=1; fi
