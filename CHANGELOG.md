@@ -1,24 +1,142 @@
 # Changelog
 
-## 0.9.0-beta.2 — Version labels
-- Dashboard and About say 0.9 Beta 2. The installer success banner says 0.9 Public Beta 2. The public name is UTR Enhanced 0.9 Public Beta 2, tag v0.9.0-beta.2. The leftover RC4 label is removed from those strings. On-device firewall chain names are unchanged.
+## 0.9.0-beta.2 — Security, Reliability and Hardware Validation
 
-## 0.9.0-beta.2 — Cookie header test
-- The integration test reads the login cookie before the verifier rejection replaces those headers.
+UTR Enhanced 0.9 Public Beta 2 is the work merged after Public Beta 1 (`v0.9.0-beta.1`) through pull request 8 (`1de943a`). It covers credential storage, authentication, firewall handling, SSH key reconciliation, wireless passphrase handling, the HTTPS gateway deadline, watchdog lifecycle, installer recovery, regression tests, and version labels. It does not mean every vulnerability is resolved. Source changes below are what those commits implement. The hardware section is separate and records completed runs on one development router with firmware BZ.6.6.118.
 
-## 0.9.0-beta.2 — API dashboard rejection
-- An API request for `/` that sends the stored verifier gets 401, not a login redirect. A browser request without `X-UTR-API` still redirects to the login page.
+### Credential storage
 
-## 0.9.0-beta.2 — Security fixes (not validated on hardware)
-- A failed WAN drop for SSH, 8080 and 8443 is not ignored. The admin UI is stopped if that drop fails, and the v0.5 watchdog applies it before listeners start when that loop is present.
-- Loopback `127.0.0.1:8080` requires a separate `auth-secret`. A fixed header is not a credential, and unauthenticated GETs do not return actions.
-- Basic API authentication uses the same 5-failure / 30-second lockout as the login form.
-- `SIGALRM` no longer kills the LAN gateway or its RAM sessions.
-- Dropbear `authorized_keys` is rebuilt as the native runtime keys plus the persistent list, without appending on every pass.
-- The wireless uplink passphrase is passed through a root-only helper instead of the connect script's command line. Stock child processes may still receive it.
-- Login secrets are stored as `p2$` plus a salt and PBKDF2-HMAC-SHA256. The browser still sends the existing Basic bearer. The stored verifier and the loopback secret are not login credentials. A failed rewrite keeps the previous verifier. An older `s1$` verifier still checks the password and is rewritten after a successful login.
+- The on-disk login secret is a `p2$` verifier: a 16-byte salt and PBKDF2-HMAC-SHA256 at 100,000 iterations. The stored line is 100 characters. The iteration count is fixed so a login can finish inside the gateway's 25-second request alarm. OWASP's 600,000-iteration figure is not the count this build uses.
+- The browser still sends the existing Basic bearer, `base64("admin:" + password)`. The stored verifier is not that bearer.
+- A legacy reversible bearer is rewritten to `p2$` on the next successful read. An older `s1$` line, salt plus SHA-256 of salt concatenated with the bearer, still checks the password and is rewritten to `p2$` after that login. A tagged line that is not a valid `s1$` or `p2$` verifier fails closed.
+- A failed rewrite leaves the previous verifier in place, written through a temporary file at mode 0600 and renamed into place.
+- `auth-secret` is a separate 64-character random loopback secret. The stored verifier and that secret are rejected as HTTPS Basic credentials and as `X-UTR-Login` values.
+- When the stored token is already `s1$` or `p2$`, the installer and the test tools require `UTR_ADMIN_PASSWORD`. A legacy base64 bearer is still accepted for the first upgrade.
 
-## 0.9.0-beta.2 — About update (unvalidated)
+### Authentication, sessions, and throttling
+
+- Changing the web password clears RAM sessions and reloads the verifier. A later login with the previous password fails. Offering a revoked password to the API, or using it to start a new browser session, returns 401. Restoring the previous verifier over SSH makes that password work again and rejects the temporary one the same way.
+- The session cookie remains `__Host-utr90`, with `Max-Age=28800`, `Path=/`, `Secure`, `HttpOnly`, and `SameSite=Strict`. Login, logout, and state-changing requests still require the action header. Those cookie attributes and the action-header check were already present before this release. Beta 2 tests them against the new verifier.
+- Basic API authentication shares the login form's five-failure, 30-second lockout. A lockout returns 429 with `Retry-After: 30`. A request without `X-UTR-API: 1` does not count as a failure. The same counter covers the login form and Basic API attempts.
+- An API request for `/`, including one that presents the stored verifier, returns 401. A browser `GET /` without `X-UTR-API` still redirects to `/login` with 303. A wrong password on `/status` stays 401.
+
+### Loopback authentication
+
+- `127.0.0.1:8080` requires the `auth-secret` file in `X-UTR-Auth`. Comparison is constant-time. The header match is case-insensitive, duplicate `X-UTR-Auth` headers are rejected, and a short or non-printable secret is rejected.
+- `X-UTR-Action: 1` remains a POST flag. It is not a loopback credential. An unauthenticated GET returns an empty 401 and does not return actions.
+- The LAN gateway presents that secret on loopback requests and sends the real POST `Content-Length`. The gateway request buffer for that path is 1024 bytes.
+
+### Firewall
+
+- A failed WAN drop for TCP 22, 8080, and 8443 is a failure. The no-argument health path stops `utr-web` and `utr-gateway-lan` and exits non-zero. The previous `|| true` on that apply is gone.
+- The v0.5 service loop runs `--guard-only` before those listeners start when `health09.sh` contains the guard. If that drop fails, the loop stops the listeners and retries. If the on-device service script has no v0.5 listener anchor, the early insert warns and continues.
+- The same `UTR_RC3` chain is applied with `iptables` and `ip6tables`: return on `lo` and `br-lan`, then drop TCP 22, 8080, and 8443. Duplicate `-A INPUT -j UTR_RC3` jumps are removed and a single jump is kept at the front of INPUT. Unrelated INPUT rules are left in place.
+- `iptables -C INPUT -p tcp --dport 8443 -j UTR_V05` does not see the saved rule, which includes `-m tcp`, so each pass was inserting another copy. The service now deletes only that exact jump and leaves one copy immediately after `-A INPUT -j UTR_RC3`, or first when that jump is absent. A later pass that already has the single jump does nothing else to INPUT.
+- Guard and jump commands take a bounded lock. The guard lock retries a busy `flock` and returns failure if it cannot get the lock. An iptables command is retried only when stderr contains `xtables lock`. Any other iptables error returns immediately.
+- These rules live in the running filter tables and are reconciled by the service. This release does not add a separate on-flash firewall ruleset.
+
+### SSH authorized keys
+
+- Dropbear's runtime `authorized_keys` is rewritten, when the persistent list is non-empty, as the unique union of the current runtime keys and `/etc/persistent/.ssh/authorized_keys`. Native runtime keys are kept. Duplicates are not appended on later passes. An empty persistent file does not erase the runtime file.
+- A key that remains in the runtime file is still kept after it is removed from the persistent list. The rebuild is that union, not a deletion of native keys.
+
+### Wireless passphrase handling
+
+- The uplink SSID and passphrase are written to mode 0600 temporary files. A mode 0700 helper reads those files and sources `/usr/bin/syswrapper.sh`. The connect script's command line carries the file paths. There is no fallback that puts the passphrase back on that command line.
+- The helper still places the passphrase in the argument list it hands to the stock wireless tool. Stock child processes may still receive it.
+
+### HTTPS gateway timeout
+
+- `SIGALRM` is caught when the gateway starts and again on each accept. `alarm(25)` is a per-request deadline. It no longer terminates the LAN gateway or the RAM sessions that process holds.
+
+### Watchdog lifecycle
+
+- Install and rollback restart through `web/watchdog90.sh`. A watchdog is identified from process command lines, not from the PID file. The command must be `service.sh` itself. Long installer shells and `sh -n` / `sh -c` are not signaled. The helper ignores its own process and its parent.
+- Each match receives `TERM` and is rechecked for up to 20 seconds. A stale or unrelated PID is never signaled. The PID file is removed only after no watchdog remains. If any watchdog is still alive, startup does not run, so rollback cannot leave a second instance.
+- Listeners are stopped only after the old watchdog is gone. Startup then requires exactly one watchdog.
+- The deployed `service.sh` holds a lifetime `flock` when `flock` exists, so a stale PID file cannot start another copy. Without `flock`, it scans `/proc` the same way.
+- Rollback does not run `--guard-remove`. If the restored health script still contains `UTR_RC3`, it is applied again with `--guard-only`.
+
+### Installer backups, rollback, storage, and readback
+
+- The developer upgrade backs up the top-level `service.sh`, `apply.sh`, `connect20.sh`, the v0.5 `service.sh` copy, `auth-token`, and `utr.key`, along with the persistent archive and `system.cfg`. Credential and key backups must be mode 0600 or the upgrade stops. A missing v0.5 `service.sh` is recorded as an empty file.
+- On failure, automatic rollback restores the replaced application files, restores `auth-token` at mode 0600, removes `auth-secret`, restores both `service.sh` copies, and restarts through the single watchdog helper. If that rollback command itself fails, the installer prints the local `rollback.sh` path.
+- The storage projection counts the seven replaced application files, `apply.sh`, `connect20.sh`, and both persistent `service.sh` copies. A verifier that is not already `p2$` is projected at 100 bytes. A missing `auth-secret` is projected at 64 bytes. The save still requires the estimated archive plus config plus the 20,000-byte reserve to fit in 350,000 bytes.
+- Flash readback compares SHA-256 for those application files, `apply.sh`, `connect20.sh`, both `service.sh` copies, `auth-token`, and `auth-secret`, and checks mode 0600 on `auth-token`, `auth-secret`, and `utr.key`.
+
+### Installer diagnostics
+
+- Each installer HTTPS check prints its name and both status codes, in the form `name: HTTP <actual> expected <expected>`. The check does not print the request or the credential.
+- The integration test records the same `HTTP <actual> expected <expected>` line when a status does not match, and it does not print credentials, headers, or the request.
+
+### Regression tests
+
+New host suites:
+
+- `tools/test-session90.py` checks SHA-256 and PBKDF2-HMAC-SHA256 vectors, including the one-iteration and 4,096-iteration password/salt vectors, the `p2$` rewrite, mode 0600 on the verifier and secret, rejection of the stored verifier and the loopback secret, the API-versus-browser dashboard rule, `s1$` migration, fail-closed handling of malformed tagged lines, the shared lockout, and rejection of a replaced password. Login iterations inside this suite are lowered to 1,000. The shipped header stays at 100,000.
+- `tools/test-loop90.py` checks that loopback calls need `auth-secret`, that `X-UTR-Action` alone is rejected, and that a wrong, duplicate, or short secret is rejected.
+- `tools/test-keys90.py` checks the authorized-key rebuild and that the uplink passphrase stays off the connect script command line.
+- `tools/test-cred90.py` checks the storage projection, rollback of `auth-token`, removal of `auth-secret`, mode 0600, descriptive HTTP checks, and the cookie-header order below.
+- `tools/test-v05-firewall.py` runs three watchdog restarts against eleven duplicate `UTR_V05` jumps and checks that one exact jump remains.
+- `tools/test-watchdog90.py` covers duplicate watchdogs, delayed termination, stale PID files, the lifetime flock, and refusal to start a second instance.
+
+Updated suites:
+
+- `tools/test-guard93.py` checks that a failed guard apply stops the admin UI, that a missing `flock` does not enter the retry sleep, and that an `xtables lock` error is retried.
+- `web/utr-v90-test.sh` reads the login `Set-Cookie` header before the stored-verifier rejection replaces response headers. It expects 401 when the stored verifier, the previous password, or a temporary password is offered to the API or to a new browser login. It checks mode 0600 on the credential files. An unauthenticated browser `GET /` still expects 303.
+
+### Test tool compatibility
+
+- `tools/browser.py` and `tools/lcd-gallery.py` build the login bearer from `UTR_ADMIN_PASSWORD` when the stored token is `s1$` or `p2$`, and they require a 401 when that stored verifier is presented to the API. A legacy base64 bearer is used unchanged.
+- `tools/reboot90.sh` includes `auth-secret` in the checksum and flash comparison when the file exists, and it requires mode 0600 on the credential files before reboot.
+- `web/build-host.sh` cross-compiles `utr-web` and `utr-gateway-lan` from the tracked sources with `arm-linux-gnueabihf-gcc` and stops before any router copy. `web/replay-runtime.py` applies the checked-in installers from v0.5 through v9.0 and stops before every SSH step.
+
+### Version labels
+
+- Dashboard, About, and the login footer say `0.9 Beta 2`. The installer success banner says `0.9 Public Beta 2`. The public name is UTR Enhanced 0.9 Public Beta 2. The changelog version is `0.9.0-beta.2`. The documented tag is `v0.9.0-beta.2`. Leftover RC4 text is removed from those user-facing strings.
+- On-device firewall chain names stay `UTR_V05` and `UTR_RC3`. Paths under `/etc/persistent/utr-enhanced` are unchanged.
+- The user-facing label change is pull request 8, merge `1de943a`. That change has not undergone the complete hardware regression cycle. The completed runs below do not cover a full rerun of those labeled binaries.
+
+### Hardware validation on BZ.6.6.118
+
+These are completed runs on the development router. Counts include repeated baseline assertions. They overlap. They are not a security audit, and they do not establish compatibility with other devices or other firmware.
+
+- Read-only integration: 62/62 passed.
+- Active LCD integration: 70/70 passed.
+- Active controls and password rotation: 80/80 passed.
+- Automated browser regression: 107/107 passed.
+- Post-reboot integration: 62/62 passed.
+- Independent backend authentication: 4/4 passed.
+- Credential permissions: 3/3 passed.
+- Flash readback: 13/13 passed.
+- Firewall deduplication: 3/3 passed.
+
+Total: 404 successful assertions across these completed test runs, including repeated baseline assertions. Zero outstanding failures in these completed suites.
+
+Also observed on that router:
+
+- Successful Beta 1 to Beta 2 migration.
+- Successful Beta 2 to Beta 2 upgrades.
+- Successful automatic rollback during failed installations.
+- Successful reboot and application recovery.
+- Firewall rules remain deduplicated after reboot.
+- All six tested steady-state WAN IPv4/IPv6 management connections failed to connect. IPv6 route verification remains outstanding.
+- Sampled IPv4 reboot monitoring recorded 723 connection attempts with zero successful connections. That sample is not proof that the boot window accepts zero connections.
+- Authentication lockout expired normally without restarting the gateway.
+- Latest persistent storage: 324,001 bytes, leaving 5,999 bytes beyond the 20,000-byte safety reserve.
+
+### Known limitations and outstanding validation
+
+- The HTTPS gateway runs with the router's root service privileges. This release does not add full privilege separation.
+- The gateway build still disables stack protection and still uses the router's native TLS libraries. The 100,000 PBKDF2 iterations were not timed on the Cortex-A7.
+- The wireless helper can still expose the uplink passphrase to native child processes.
+- Native firmware initialization can still open a gap before the service applies the firewall. The sampled reboot monitor above does not close that question. The early drop runs only when the v0.5 listener loop and the guard marker are present.
+- Dedicated slow-connection, rate-limiter, and forced crash recovery tests are still outstanding. The integration script still skips native network changes, WAN ingress, and crash injection.
+- Fresh stock installation, trial, commit, and removal have not been validated on hardware.
+- Final reproducible release builds, signing, and packaging for this beta are outstanding. Pull request 8 did not publish a GitHub release.
+- The user-facing 0.9 Public Beta 2 labels from pull request 8, merge `1de943a`, have not undergone the complete hardware regression cycle.
+
+## 9.0 RC — About update (unvalidated)
 - Project links on login and dashboard; Administration About card; original-code MIT license and preliminary dependency notices.
 - Optional browser-driven flash-save check; release version guard.
 

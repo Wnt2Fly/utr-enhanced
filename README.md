@@ -8,10 +8,10 @@ UTR-Enhanced is an unofficial local HTTPS dashboard and LCD renderer for the Uni
 
 **A local web dashboard and custom LCD experience for the UniFi Travel Router, running alongside its original firmware.**
 
-[Download UTR Enhanced 0.9 Public Beta 2](https://github.com/Wnt2Fly/utr-enhanced/releases/tag/v0.9.0-beta.2) · [Installation](#requirements) · [Display Studio](#display-studio) · [Recovery and security](#recovery-and-security)
+[UTR Enhanced 0.9 Public Beta 2](https://github.com/Wnt2Fly/utr-enhanced/releases/tag/v0.9.0-beta.2) · [Installation](#requirements) · [Display Studio](#display-studio) · [Recovery and security](#recovery-and-security)
 
 > [!WARNING]
-> **Experimental public beta — spare hardware only.** UTR Enhanced 0.9 Public Beta 2 passed 59 integration and 107 browser checks after reboot on one development router. Fresh stock installation and removal are not hardware-validated. Root SSH and persistent configuration changes are required. Do not install on a router you depend on for travel, work or emergency connectivity. Keep a private backup and independent recovery access.
+> **Experimental public beta — spare hardware only.** On firmware BZ.6.6.118, completed UTR Enhanced 0.9 Public Beta 2 suites recorded 404 successful assertions, with no outstanding failures in those runs. The runs cover read-only, LCD, controls and password rotation, browser, post-reboot, credential, flash-readback, and firewall checks, and they repeat baseline assertions. They do not mean every vulnerability is fixed. Fresh stock installation and removal are not hardware-validated. The user-facing 0.9 Public Beta 2 labels (pull request 8, merge `1de943a`) have not undergone that complete hardware regression cycle. Root SSH and persistent configuration changes are required. Do not install on a router you depend on for travel, work or emergency connectivity. Keep a private backup and independent recovery access.
 
 ![Overall status dashboard 7.9; network identifiers redacted](docs/images/overall-status-v79.png)
 
@@ -39,10 +39,10 @@ UTR Enhanced is an independent, unofficial software add-on. It runs on the devic
 - Not a finished general-purpose router management platform. Some pages expose diagnostics rather than editable configuration.
 - No external cloud service is required by the local dashboard itself. Native services may still require Internet access.
 
-- Dedicated login and logout, random RAM-only session cookies, eight-hour absolute expiry and login throttling. Password changes invalidate existing sessions. Basic API access requires `X-UTR-API: 1`. An API request for `/` that sends the stored verifier gets 401, not a login redirect.
-- Management firewall reconciliation for IPv4 and IPv6, including duplicate rule cleanup. The v0.5 watchdog applies the WAN drop for SSH, 8080 and 8443 before the admin UI listens, and a failed drop stops those listeners. The timing of that window has not been rechecked on hardware.
+- Dedicated login and logout, random RAM-only session cookies (`__Host-utr90`, eight-hour absolute expiry, `Secure`, `HttpOnly`, `SameSite=Strict`), and a shared five-failure / 30-second lockout for the login form and Basic API authentication. Password changes invalidate existing sessions. A revoked password offered to the API or to a new browser login gets 401. Basic API access requires `X-UTR-API: 1`. An API request for `/`, including one that sends the stored verifier, gets 401. A browser request without that header still redirects to the login page. Loopback calls use a separate `auth-secret`.
+- Management firewall reconciliation for IPv4 and IPv6, including duplicate `UTR_RC3` and legacy `UTR_V05` jump cleanup. The service applies the WAN drop for SSH, 8080, and 8443 before the admin UI listens when that loop is present, and a failed drop stops those listeners. On BZ.6.6.118, the six tested steady-state WAN management connections failed to connect, and firewall rules stayed deduplicated after reboot. IPv6 route verification is still outstanding, and that steady-state result does not prove the native boot window is closed.
 - Automatic native LCD handover in the developer upgrade installer; optional experimental custom LCD startup after reboot, off by default.
-- Compressed ARM backend, explicit flash save with a 20,000-byte reserve and selected-file readback verification.
+- Compressed ARM backend, explicit flash save with a 20,000-byte reserve, and selected-file readback verification. The latest measured persistent storage on the development router was 324,001 bytes, leaving 5,999 bytes beyond that reserve.
 - Precompiled CLI trial/commit/removal tooling for stock devices; no compiler required for installation. Portable upgrades and repair are not included.
 
 ## Features
@@ -132,7 +132,7 @@ Verify the router host key independently before trusting it. If the installed SS
 
 ## Download and verify the public beta
 
-Download the [runtime archive](https://github.com/Wnt2Fly/utr-enhanced/releases/download/v0.9.0-beta.2/utr-enhanced-beta2.tar.gz) and [SHA256SUMS](https://github.com/Wnt2Fly/utr-enhanced/releases/download/v0.9.0-beta.2/SHA256SUMS) from the [v0.9.0-beta.2 release page](https://github.com/Wnt2Fly/utr-enhanced/releases/tag/v0.9.0-beta.2). In the download directory:
+Download the [runtime archive](https://github.com/Wnt2Fly/utr-enhanced/releases/download/v0.9.0-beta.2/utr-enhanced-beta2.tar.gz) and [SHA256SUMS](https://github.com/Wnt2Fly/utr-enhanced/releases/download/v0.9.0-beta.2/SHA256SUMS) from the [v0.9.0-beta.2 release page](https://github.com/Wnt2Fly/utr-enhanced/releases/tag/v0.9.0-beta.2). Final reproducible builds, signing, and packaging for this beta are still outstanding, so that release is not published by this documentation update. In the download directory:
 
 ```bash
 # Linux (verify the runtime entry only)
@@ -148,7 +148,7 @@ tar -xzf utr-enhanced-beta2.tar.gz
 cd utr-enhanced-beta2
 ```
 
-The archive includes the precompiled UTR Enhanced 0.9 Public Beta 2 runtime. See `RELINK.md` and `licenses/` inside it for source and licensing information.
+When that archive is published, it is the precompiled UTR Enhanced 0.9 Public Beta 2 runtime. See `RELINK.md` and `licenses/` inside it for source and licensing information.
 
 ## On a separate stock test router
 
@@ -165,7 +165,7 @@ Do not click Save settings to flash, reboot, or perform native settings changes 
 ./install.sh commit --confirm-flash
 ```
 
-This writes flash and checks readback. It refuses existing cron configurations rather than overwriting them. Reboot and verify HTTPS, LCD and IPv4/IPv6 firewall rules; protection during early boot is not yet established. Do not enable experimental boot LCD mode for the initial test.
+This writes flash and checks readback. It refuses existing cron configurations rather than overwriting them. Reboot and verify HTTPS, LCD, and IPv4/IPv6 firewall rules. On the development router, steady-state WAN management connections failed to connect and the reconciled rules stayed deduplicated after reboot. Protection during early boot is still not established. Do not enable experimental boot LCD mode for the initial test.
 
 ## Remove
 
@@ -178,7 +178,7 @@ Only installations created by this stock installer are eligible. This does not u
 
 ## Limitations
 
-Fresh trial, commit and removal have not been validated on physical hardware. The UTR Enhanced 0.9 Public Beta 2 upgrade on the development router is validated separately. There is no portable upgrade or repair command in this beta. Existing development installs should continue using their existing upgrade tooling. The current script retains the conservative 350000-byte estimate including a 20000-byte reserve. Initial installation and removal still need separate hardware testing; use only on a spare router.
+Fresh trial, commit, and removal on a stock router have not been validated on physical hardware. Developer upgrades on the BZ.6.6.118 unit did: Beta 1 to Beta 2 migration, Beta 2 to Beta 2 upgrade, automatic rollback of a failed installation, and reboot recovery. The stock trial path still does not guarantee automatic rollback. There is no portable upgrade or repair command in this beta. Existing development installs should continue using their existing upgrade tooling. The stock script retains the conservative 350,000-byte estimate, including a 20,000-byte reserve. The latest measured persistent storage on the development router was 324,001 bytes, leaving 5,999 bytes beyond that reserve. Initial stock installation and removal still need separate hardware testing; use only on a spare router. The full assertion list is in the changelog.
 
 ## Developer installation and validation
 
@@ -207,19 +207,19 @@ Outputs:
 
 `web/replay-runtime.py` applies the checked-in installers from v0.5 through v9.0 in order and stops before every SSH step. That includes `web/save90.py`, `web/patch-guard93.py`, `web/patch-service90.py`, `web/patch-keys90.py`, and `web/patch-connect20.py`. `display30.sh` and `tools30.sh` are the v9.0 heredocs in `web/utr-v90-install.sh`. The router still holds its own `auth-token`, certificate, and `system.cfg`; those files are created on the device and have no installer source.
 
-On December 2, 2026, UTR Enhanced 0.9 Public Beta 2 passed 59 integration and 107 browser checks after reboot on BZ.6.6.118. The maintainer also reported passing controlled functional and external WAN tests. The first post-reboot HTTPS test failed transiently; a subsequent full run passed. These checks overlap, are not a security audit, and do not establish compatibility with other devices. Fresh trial/commit/removal, modified-library relinking and early-boot firewall protection remain unverified.
+On the development router running BZ.6.6.118, completed suites passed with no outstanding failures in those runs: read-only integration 62/62, active LCD integration 70/70, active controls and password rotation 80/80, automated browser regression 107/107, post-reboot integration 62/62, independent backend authentication 4/4, credential permissions 3/3, flash readback 13/13, and firewall deduplication 3/3. That is 404 successful assertions, including repeated baseline assertions. These checks overlap, are not a security audit, and do not establish compatibility with other devices. The same router showed a successful Beta 1 to Beta 2 migration, Beta 2 to Beta 2 upgrades, automatic rollback during a failed installation, reboot recovery, firewall rules that stayed deduplicated after reboot, and an authentication lockout that expired without restarting the gateway. All six tested steady-state WAN IPv4/IPv6 management connections failed to connect. IPv6 route verification remains outstanding. Sampled IPv4 reboot monitoring recorded 723 connection attempts and zero successful connections; that sample does not prove the boot window is closed. Fresh trial, commit, and removal, modified-library relinking, and final release packaging remain outstanding. The user-facing 0.9 Public Beta 2 labels in pull request 8, merge `1de943a`, have not undergone this complete hardware regression cycle.
 
 ## Architecture and storage
 
-Browser → LAN HTTPS gateway → loopback native HTTP backend → validated operations / stock services. The physical LCD renderer and watchdog run locally. The current implementation uses a native ARM application, stock shell tools and a gateway adapted to the router's native TLS libraries. This is not an audited security boundary. A conservative installer budget of 350,000 bytes includes a 20,000-byte reserve; the actual usable capacity of each redundant configuration slot is not established. Never treat nominal flash capacity as guaranteed free space.
+Browser → LAN HTTPS gateway → loopback native HTTP backend → validated operations / stock services. The physical LCD renderer and watchdog run locally. The current implementation uses a native ARM application, stock shell tools, and a gateway adapted to the router's native TLS libraries. The gateway runs with the service's root privileges and does not provide full privilege separation. This is not an audited security boundary. A conservative installer budget of 350,000 bytes includes a 20,000-byte reserve. The latest measured persistent storage on the development router was 324,001 bytes, leaving 5,999 bytes beyond that reserve. The actual usable capacity of each redundant configuration slot is not established. Never treat nominal flash capacity as guaranteed free space.
 
 ## Recovery and security
 
 - Keep the installer-generated `releases/.../original` directory offline and private. It contains sensitive configuration, credentials and potentially private keys.
 - The UTR Enhanced 0.9 Public Beta 2 developer upgrade installer performs native LCD handover automatically; restore stock before official firmware upgrades. If custom mode misbehaves, use Restore stock; if necessary use the verified SSH recovery path. Do not rely on the web interface as your only recovery mechanism.
 - The installer prints a local `rollback.sh` path to restore changed application files. This is not a full factory restore or a guarantee of recovery from every failure. Experimental clean-device removal is documented for installations owned by the new stock installer; legacy installations are intentionally refused. Fresh-stock removal hardware validation is outstanding.
-- Never expose the dashboard or SSH to the public Internet. Listener binding and the existing firewall are not substitutes for independent WAN/IPv6 isolation testing.
-- Use a unique strong web password. The on-disk login secret is a PBKDF2-HMAC-SHA256 verifier (`p2$`). The browser still sends the existing Basic bearer, and that stored verifier is not itself a login credential. An API request for `/` that sends it gets 401, not a login redirect. Loopback calls use a separate `auth-secret`. A failed rewrite leaves the previous verifier unchanged. Iteration count and the native TLS implementation were not timed or reviewed on hardware.
+- Never expose the dashboard or SSH to the public Internet. On the development router, all six tested steady-state WAN IPv4 and IPv6 management connections failed to connect. IPv6 route verification is still outstanding. A sampled IPv4 reboot monitor recorded 723 connection attempts and zero successful connections. That sample does not prove the boot window is closed.
+- Use a unique strong web password. The on-disk login secret is a PBKDF2-HMAC-SHA256 verifier (`p2$`, 100,000 iterations). The browser still sends the existing Basic bearer. The stored verifier and the loopback `auth-secret` are not login credentials. An API request for `/` that sends the verifier gets 401. A browser request without `X-UTR-API` still redirects to the login page. A failed rewrite leaves the previous verifier unchanged. The iteration count is sized for the gateway's 25-second request alarm and was not timed on the Cortex-A7. The gateway still uses the router's native TLS libraries, and its build still disables stack protection.
 - Do not upload raw config, VPN profiles, private keys, firmware dumps, auth tokens or unredacted diagnostic files to issues or GitHub.
 
 ## Roadmap
@@ -234,4 +234,4 @@ For now, feedback and controlled testing are more useful than broad installation
 
 Independent community project, not affiliated with or endorsed by Ubiquiti. UniFi, Teleport and Ubiquiti are names of their respective owner. Original firmware and native binaries remain subject to their respective terms. Original project code is offered under [MIT](LICENSE); see [third-party notices](THIRD-PARTY-NOTICES.md), [security policy](SECURITY.md) and [contributing](CONTRIBUTING.md). Do not redistribute proprietary firmware or private configuration.
 
-The [v0.9.0-beta.2 release page](https://github.com/Wnt2Fly/utr-enhanced/releases/tag/v0.9.0-beta.2) includes application source and corresponding third-party source archives alongside the runtime. Both application executables were reproduced byte-for-byte with the recorded toolchain. See `RELINK.md` in the runtime archive for build and relinking guidance. Modified-library relinking remains unverified.
+The documented tag is [v0.9.0-beta.2](https://github.com/Wnt2Fly/utr-enhanced/releases/tag/v0.9.0-beta.2). Final reproducible Beta 2 release builds, signing, and packaging are still outstanding, and this documentation change does not publish that release. The published Public Beta 1 release reproduced both application executables byte-for-byte with the recorded toolchain. See `RELINK.md` in a runtime archive for build and relinking guidance. Modified-library relinking remains unverified. `web/build-host.sh` cross-compiles the ARM dashboard binaries from the tracked sources.
