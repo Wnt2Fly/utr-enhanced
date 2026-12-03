@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased — LAN SSH listen candidate
+
+`tools/ssh-lan-candidate.sh` rewrites a stock Dropbear port-22 listen from `-p 22` to `-p br-lan:22` and copies every other argument. It does not execute Dropbear, does not replace the stock binary, and does not write sshd keys or `system.ssh`. `tools/test-ssh-lan-candidate.py` is a host check. It is not a router result.
+
+The WAN IPv6 SSH boot window recorded below remains open. This candidate is not hardware-validated as a fix. Boot exposure is not gone. `docs/SSH-LAN-CANDIDATE.md` is the procedure and the limit of what this tree can persist. `docs/WAN-BOOT-SSH.md` is unchanged.
+
 ## Unreleased — Configuration storage budget
 
 The developer upgrade that installs `lcd-recover40.sh` aborted before deployment. The installer projected 335,040 bytes by adding uncompressed file sizes to the live archive, then 355,040 with the 20,000-byte reserve, against a 350,000-byte cap. The router stayed on the previous build. The simultaneous LCD recovery recorded below is a separate result and is unchanged.

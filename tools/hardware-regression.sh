@@ -13,6 +13,10 @@ REG-WAN-SSH-BOOT
   open. Procedure: docs/WAN-BOOT-SSH.md. Host file tools/test-boot-ssh93.py
   does not close it.
 
+REG-SSH-LAN-CANDIDATE
+  Open. Host generator only (tools/ssh-lan-candidate.sh). Not deployed.
+  Procedure: docs/SSH-LAN-CANDIDATE.md. It does not close REG-WAN-SSH-BOOT.
+
 REG-LCD-DUAL-KILL
   One 40-second simultaneous SIGKILL on BZ.6.6.118 is recorded (27e4b45).
   lcm-display and ulcmd were restored within four seconds, and continuous
