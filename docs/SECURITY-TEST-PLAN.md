@@ -124,6 +124,18 @@ Source-level check: `python3 tools/test-boot-ssh93.py`. It fails if the changelo
 
 Physical retest: follow `docs/WAN-BOOT-SSH.md` from a host upstream of the WAN interface. A claim that the window is closed requires zero successful TCP connections to port 22 on the WAN IPv6 address for the whole boot, including before `/tmp/utr93-boot-order` exists, on both a cold power cycle and a software reboot, plus the same continuous IPv4 probe. `ssh22=yes` means that boot did not close the pre-Dropbear window. Steady-state `tools/wan93.ps1` does not measure it.
 
+### REG-SSH-LAN-CANDIDATE
+
+Status: open. Not deployed. Not a retirement of `REG-WAN-SSH-BOOT`.
+
+Host evidence, not a device result:
+
+- Positive: `tools/test-ssh-lan-candidate.py` shows `-p 22` becoming `-p br-lan:22` with the other fixture arguments copied.
+- Negative: a missing `br-lan`, an empty listen, or an address passed in as the interface name exits non-zero and prints no listen line.
+- Failure-mode: rollback without an open LAN session, or without the stock listener still running, exits non-zero and prints no listener. A permitted rollback prints no Dropbear command and no wildcard listen.
+
+`web/guard93.sh` still drops TCP 22 on the `UTR_RC3` chain for both families. The candidate does not edit iptables. Live steps, including LAN SSH, WAN reject, listener sockets, regeneration, reboot, subnet change, rollback, and the native SSH control, are in `docs/SSH-LAN-CANDIDATE.md`. They were not run.
+
 ### REG-LCD-DUAL-KILL
 
 Status: one recorded hardware run of the simultaneous SIGKILL. Host tests still run in CI. The case is not closed for the scenarios that run did not cover.
