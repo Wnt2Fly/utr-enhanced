@@ -39,7 +39,7 @@ UTR Enhanced is an independent, unofficial software add-on. It runs on the devic
 - Not a finished general-purpose router management platform. Some pages expose diagnostics rather than editable configuration.
 - No external cloud service is required by the local dashboard itself. Native services may still require Internet access.
 
-- Dedicated login and logout, random RAM-only session cookies, eight-hour absolute expiry and login throttling. Password changes invalidate existing sessions. Basic API access requires `X-UTR-API: 1`.
+- Dedicated login and logout, random RAM-only session cookies, eight-hour absolute expiry and login throttling. Password changes invalidate existing sessions. Basic API access requires `X-UTR-API: 1`. An API request for `/` that sends the stored verifier gets 401, not a login redirect.
 - Management firewall reconciliation for IPv4 and IPv6, including duplicate rule cleanup. The v0.5 watchdog applies the WAN drop for SSH, 8080 and 8443 before the admin UI listens, and a failed drop stops those listeners. The timing of that window has not been rechecked on hardware.
 - Automatic native LCD handover in the developer upgrade installer; optional experimental custom LCD startup after reboot, off by default.
 - Compressed ARM backend, explicit flash save with a 20,000-byte reserve and selected-file readback verification.
@@ -219,7 +219,7 @@ Browser → LAN HTTPS gateway → loopback native HTTP backend → validated ope
 - The RC4 developer upgrade installer performs native LCD handover automatically; restore stock before official firmware upgrades. If custom mode misbehaves, use Restore stock; if necessary use the verified SSH recovery path. Do not rely on the web interface as your only recovery mechanism.
 - The installer prints a local `rollback.sh` path to restore changed application files. This is not a full factory restore or a guarantee of recovery from every failure. Experimental clean-device removal is documented for installations owned by the new stock installer; legacy installations are intentionally refused. Fresh-stock removal hardware validation is outstanding.
 - Never expose the dashboard or SSH to the public Internet. Listener binding and the existing firewall are not substitutes for independent WAN/IPv6 isolation testing.
-- Use a unique strong web password. The on-disk login secret is a PBKDF2-HMAC-SHA256 verifier (`p2$`). The browser still sends the existing Basic bearer, and that stored verifier is not itself a login credential. Loopback calls use a separate `auth-secret`. A failed rewrite leaves the previous verifier unchanged. Iteration count and the native TLS implementation were not timed or reviewed on hardware.
+- Use a unique strong web password. The on-disk login secret is a PBKDF2-HMAC-SHA256 verifier (`p2$`). The browser still sends the existing Basic bearer, and that stored verifier is not itself a login credential. An API request for `/` that sends it gets 401, not a login redirect. Loopback calls use a separate `auth-secret`. A failed rewrite leaves the previous verifier unchanged. Iteration count and the native TLS implementation were not timed or reviewed on hardware.
 - Do not upload raw config, VPN profiles, private keys, firmware dumps, auth tokens or unredacted diagnostic files to issues or GitHub.
 
 ## Roadmap

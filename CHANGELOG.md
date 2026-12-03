@@ -1,5 +1,8 @@
 # Changelog
 
+## 9.0 RC — API dashboard rejection
+- An API request for `/` that sends the stored verifier gets 401, not a login redirect. A browser request without `X-UTR-API` still redirects to the login page.
+
 ## 9.0 RC — Security fixes (not validated on hardware)
 - A failed WAN drop for SSH, 8080 and 8443 is not ignored. The admin UI is stopped if that drop fails, and the v0.5 watchdog applies it before listeners start when that loop is present.
 - Loopback `127.0.0.1:8080` requires a separate `auth-secret`. A fixed header is not a credential, and unauthenticated GETs do not return actions.
