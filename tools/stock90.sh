@@ -43,7 +43,7 @@ verify_web(){
  done
  ((ready)) || fail "Certificate-verified HTTPS did not become ready"
  [[ $(curl "${opts[@]}" -H "X-UTR-API: 1" -K "$S/auth" -o "$S/page" -w '%{http_code}' "$url/") == 200 ]]
- grep -q '9.0 release candidate RC4' "$S/page"
+ grep -q '0.9 Beta 2' "$S/page"
  r 'netstat -lnt | grep -q "192.168.29.1:8443" && netstat -lnt | grep -q "127.0.0.1:8080"'
  echo 'PASS authenticated HTTPS and listener bindings'
 }
