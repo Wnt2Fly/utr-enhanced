@@ -53,6 +53,9 @@ int main(void){
  snprintf(req,sizeof req,"GET / HTTP/1.1\r\nCookie: other=abc; __Host-utr90=%s\r\n\r\n",s90_slots[slot].id);
  assert(s90_lookup(req,now)==slot);assert(s90_lookup(req,now+S90_TTL)==-1);
  f=fopen(S90_TOKEN,"w");fputs("ZZabcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ",f);fclose(f);assert(s90_sync());assert(s90_lookup(req,now)==-1);
+ snprintf(req,sizeof req,"POST /login HTTP/1.1\r\nX-UTR-Action: 1\r\nX-UTR-Login: %s\r\n\r\n",k);assert(s90_login(req,now)==-1);
+ snprintf(req,sizeof req,"GET / HTTP/1.1\r\nAuthorization: Basic %s\r\nX-UTR-API: 1\r\n\r\n",k);assert(s90_basic(req,now)==0);assert(!s90_root_redirect(req));
+ snprintf(req,sizeof req,"POST /login HTTP/1.1\r\nX-UTR-Action: 1\r\nX-UTR-Login: %s\r\n\r\n","ZZabcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ");assert(s90_login(req,now)>=0);
  for(int i=0;i<5;i++)assert(s90_login("POST /login HTTP/1.1\r\nX-UTR-Action: 1\r\nX-UTR-Login: bad\r\n\r\n",now)==-1);
  assert(s90_login("POST /login HTTP/1.1\r\nX-UTR-Action: 1\r\nX-UTR-Login: bad\r\n\r\n",now)==-2);
  unsigned long later=now+30;

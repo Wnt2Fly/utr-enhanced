@@ -84,6 +84,13 @@ reject_at = integration.index("result 'stored verifier cannot authenticate'")
 assert login_at < cookie_at < reject_at
 assert "grep -Eiq '^Set-Cookie: __Host-utr90=[0-9a-f]{64}; Max-Age=28800; Path=/; Secure; HttpOnly; SameSite=Strict' \"$T/headers\"" in integration
 assert '-D "$T/headers"' in integration
+assert "auth(){ http \"$1\" -H 'X-UTR-API: 1' -K \"$T/auth\"" in integration
+assert "result 'old password rejected' auth 401 \"$URL/\"" in integration
+assert "result 'temporary password rejected' http 401 -H 'X-UTR-API: 1' -K \"$T/new-auth\" \"$URL/\"" in integration
+assert "result 'old password cannot start a browser session' http 401 -X POST -K \"$T/login\" \"$URL/login\"" in integration
+assert "result 'temporary password cannot start a browser session' http 401 -X POST -K \"$T/new-login\" \"$URL/login\"" in integration
+assert "printf 'HTTP %s expected %s\\n'" in integration
+assert 'auth 303' not in integration
 run(['bash', '-c', r'''
 set -euo pipefail
 T=$(mktemp -d)

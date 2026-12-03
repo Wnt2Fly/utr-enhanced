@@ -12,7 +12,7 @@ B=/etc/persistent/utr-enhanced/v05
 URL=https://192.168.29.1:8443
 PASS=0; FAIL=0; SKIP=0; OWN_DISPLAY=0; SAVED_PLAYLIST=0; RESTORE_TOKEN=0; TEST_ALIAS=0; MAC=
 log(){ printf '%s\n' "$*" | tee -a "$REPORT"; }
-result(){ local name=$1; shift; if "$@" >/dev/null 2>&1; then log "PASS $name"; PASS=$((PASS+1)); else log "FAIL $name"; FAIL=$((FAIL+1)); fi; }
+result(){ local name=$1; shift; if "$@" >/dev/null 2>&1; then log "PASS $name"; PASS=$((PASS+1)); else log "FAIL $name"; if [[ -s "$T/http-status" ]]; then cat "$T/http-status" | tee -a "$REPORT"; : > "$T/http-status"; fi; FAIL=$((FAIL+1)); fi; }
 skip(){ log "SKIP $*"; SKIP=$((SKIP+1)); }
 restore_token(){ ssh -T -o BatchMode=yes utr 'set -e; umask 077; B=/etc/persistent/utr-enhanced/v05; t=$(mktemp "$B/.restore80.XXXXXX"); cat > "$t"; chmod 600 "$t"; mv "$t" "$B/auth-token"' < "$T/original-token"; }
 verifier_rejected(){
@@ -60,7 +60,7 @@ printf 'header = "X-UTR-Login: %s"\nheader = "X-UTR-Action: 1"\n' "$bearer" > "$
 chmod 600 "$T/auth" "$T/login"
 unset token bearer
 C=(curl --silent --show-error --max-time 30 --cacert "$T/cert")
-http(){ local expected=$1; shift; local code; code=$("${C[@]}" -o "$T/body" -D "$T/headers" -w '%{http_code}' "$@") || return 1; [[ "$code" == "$expected" ]]; }
+http(){ local expected=$1 code=000; shift; : > "$T/http-status"; code=$("${C[@]}" -o "$T/body" -D "$T/headers" -w '%{http_code}' "$@") || true; if [[ "$code" == "$expected" ]]; then return 0; fi; printf 'HTTP %s expected %s\n' "$code" "$expected" > "$T/http-status"; return 1; }
 auth(){ http "$1" -H 'X-UTR-API: 1' -K "$T/auth" "${@:2}"; }
 # A failed HTTPS prerequisite must not generate dozens of dependent failures.
 ready=0
@@ -166,20 +166,22 @@ if [[ "$MODE" == --controls ]]; then
  python3 - "$T" <<'PYCODE'
 import base64,secrets,sys,pathlib
 p=pathlib.Path(sys.argv[1]); pw=secrets.token_hex(20); t=base64.b64encode(('admin:'+pw).encode()).decode()
-(p/'password-body').write_text('password\n'+pw+'\n'); (p/'new-auth').write_text('header = "Authorization: Basic '+t+'"\n')
+(p/'password-body').write_text('password\n'+pw+'\n'); (p/'new-auth').write_text('header = "Authorization: Basic '+t+'"\n'); (p/'new-login').write_text('header = "X-UTR-Login: '+t+'"\nheader = "X-UTR-Action: 1"\n')
 PYCODE
- chmod 600 "$T/password-body" "$T/new-auth"
+ chmod 600 "$T/password-body" "$T/new-auth" "$T/new-login"
  result 'session created before password mutation' http 204 -K "$T/login" -X POST -c "$T/cookie" "$URL/login"
  RESTORE_TOKEN=1
  result 'temporary web password accepted' auth 200 -X POST -H 'X-UTR-Action: 1' --data-binary "@$T/password-body" "$URL/action/device30"
  result 'new password authenticates' http 200 -H 'X-UTR-API: 1' -K "$T/new-auth" "$URL/"
  result 'rotated verifier cannot authenticate' verifier_rejected
- result 'old password rejected' auth 303 "$URL/"
+ result 'old password rejected' auth 401 "$URL/"
+ result 'old password cannot start a browser session' http 401 -X POST -K "$T/login" "$URL/login"
  result 'old browser session invalidated' http 401 -b "$T/cookie" "$URL/status"
  if restore_token; then RESTORE_TOKEN=0; log 'PASS original password restored over SSH'; PASS=$((PASS+1)); else log 'FAIL original password restoration'; FAIL=$((FAIL+1)); exit 1; fi
  result 'original password authenticates again' auth 200 "$URL/"
  result 'restored verifier cannot authenticate' verifier_rejected
- result 'temporary password rejected' http 303 -H 'X-UTR-API: 1' -K "$T/new-auth" "$URL/"
+ result 'temporary password rejected' http 401 -H 'X-UTR-API: 1' -K "$T/new-auth" "$URL/"
+ result 'temporary password cannot start a browser session' http 401 -X POST -K "$T/new-login" "$URL/login"
 else skip 'valid client label and password mutation tests (run with --controls)'; fi
 skip 'native network changes, reboot, WAN ingress and crash injection require controlled tests' 
 log "SUMMARY PASS=$PASS FAIL=$FAIL SKIP=$SKIP"
