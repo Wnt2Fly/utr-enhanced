@@ -1,5 +1,27 @@
 # Changelog
 
+## Unreleased — Configuration storage budget
+
+The developer upgrade that installs `lcd-recover40.sh` aborted before deployment. The installer projected 335,040 bytes by adding uncompressed file sizes to the live archive, then 355,040 with the 20,000-byte reserve, against a 350,000-byte cap. The router stayed on the previous build. The simultaneous LCD recovery recorded below is a separate result and is unchanged.
+
+Measured on the development router, firmware BZ.6.6.118, before that upgrade was deployed:
+
+- Compressed persistent archive: 311,077 bytes
+- `/tmp/system.cfg`: 12,937 bytes
+- Combined: 324,014 bytes
+
+With the reserve that is 344,014 bytes. An earlier Beta 2 note below records 324,001 bytes. 324,014 is the later measurement (311,077 + 12,937).
+
+The 350,000-byte figure was an engineering cap. The installer stopped before `cfgmtd`, so it is not a flash rejection and it is not the size of the cfg partition.
+
+The BZ.6.6.118 device tree places `cfg` at `0x300000` for `0x100000` bytes (1,048,576) on the SPI NOR. `/proc/mtd` reports that partition as `mtd10` with 65,536-byte erase blocks, 16 blocks in all. `cfgmtd` keeps an active image and a backup image. Splitting the partition on erase-block boundaries gives each image 524,288 bytes. The image header is inside the slot. 524,288 is that geometry, not a size `cfgmtd` printed. This change does not claim a flash write of a larger image. The flag that skips `cfgmtd` size checking is not used. A larger image can be checked against a regular file with `-o` set to that file, without selecting the `cfg` MTD. That probe was not run from this change.
+
+The application budget is now 400,000 bytes and the reserve stays 20,000. The check is compressed archive + `system.cfg` + reserve <= 400,000, so the payload ceiling is 380,000. That stays under one slot even if a full erase block is header and alignment slack (524,288 − 65,536 = 458,752). The same constants are in `tools/storage-budget.sh`. The developer installer, the dashboard save, the stock installer, and the regression tests read them. Older upgrade scripts keep the limits they shipped with.
+
+The precheck now copies `/etc/persistent` under `/tmp`, overlays the replacement files, measures `tar -czf` of that tree, and adds the live `system.cfg` size. It no longer adds uncompressed script sizes. A verifier that is not already `p2$` is staged as 100 incompressible bytes. A missing `auth-secret` is staged as 64 incompressible bytes. Both `service.sh` copies stay. The second copy is there on purpose, and the compressed archive is what counts. No security control, recovery script, user setting, or native firmware file is removed to make the old cap. `lcd-recover40.sh` is required on the fresh-install bundle and on export, and the upgrade still installs it. A failed precheck prints `PRE-DEPLOYMENT ABORT` and does not replace application files or start `cfgmtd`. The same ceiling is checked again immediately before the flash write; a failure there does not start `cfgmtd`.
+
+This budget change is not a hardware retest of installation. The next installer run prints the staged compressed size. That run has not been done. The rejected uncompressed projection, 355,040 bytes with the reserve, is an upper bound on that staged size and is under 400,000. The LCD recovery result below stands on its own.
+
 ## Unreleased — Release engineering
 
 Development and release rules are in `AGENTS.md`, `THREAT-MODEL.md`, `SECURITY.md`, `docs/RELEASE-CHECKLIST.md`, and `docs/SECURITY-TEST-PLAN.md`. GitHub Actions runs host quality gates only. Merging to `main` does not publish a release. The WAN IPv6 SSH boot window recorded below remains open.

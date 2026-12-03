@@ -34,7 +34,7 @@ Do not delete or loosen an existing assertion to land the change.
 | Malformed inputs | Session, loopback, and the HTTP fuzzer. | A hostile client against the TLS listener. |
 | Resource exhaustion | Login lockout in the session test. Fuzzer RSS and timeout caps. | Flash-full and CPU behavior on the device. |
 | Process crashes | `tools/test-lcd-recover40.py`, `tools/test-watchdog90.py`. | The uncovered LCD scenarios below. One simultaneous SIGKILL run is already recorded. |
-| Persistent storage | Save and credential projection tests. | `cfgmtd` readback on a router. |
+| Persistent storage | `tools/test-save90.py`, `tools/test-cred90.py`, and `tools/test-storage-budget.py`. The budget test is simulated: a staged archive, an over-budget rejection, and a missing recovery file. | A `cfgmtd` readback and an install that reaches flash. The 400,000-byte budget is not a completed flash write. |
 | Recovery | Rollback text and watchdog restart tests. | Trial failure, owned removal, and reboot on a spare router. |
 
 ## CI commands
@@ -155,7 +155,7 @@ Still required before this regression case can be called fully revalidated:
 These are required before a downloadable release and are also absent from CI:
 
 - Fresh installation: `install.sh check`, `trial --confirm-stock`, `commit --confirm-flash` on a separate stock router.
-- Upgrade from the previous install, then a forced failure whose rollback restores the previous application files.
+- Upgrade from the previous install, then a forced failure whose rollback restores the previous application files. The 400,000-byte budget is checked by `tools/test-storage-budget.py` on the host. That test does not write flash and does not run `cfgmtd`.
 - Reboot, then LAN SSH, LAN HTTPS, native LCD, `iptables`, and `ip6tables`.
 - Owned removal and a reboot, with native management exposure understood before an untrusted uplink.
 - Artifact reproducibility for the tarball that would be downloaded: revision, toolchain, checksums, and no native firmware.

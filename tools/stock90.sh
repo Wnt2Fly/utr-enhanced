@@ -7,6 +7,7 @@ TARGET=${UTR_TARGET:-utr}
 for cmd in ssh scp python3 curl openssl gzip cmp; do command -v "$cmd" >/dev/null || { echo "Missing dependency: $cmd" >&2; exit 2; }; done
 umask 077
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
+. "$ROOT/tools/storage-budget.sh"
 MODE=${1:-help}; B=/etc/persistent/utr-enhanced
 r(){ ssh -T -o BatchMode=yes -o ConnectTimeout=5 "$TARGET" "$@"; }
 S=$(mktemp -d); trap 'rm -rf "$S"' EXIT
@@ -29,7 +30,11 @@ stock_display(){
 stop_owned(){
  r 'set -e; B=/etc/persistent/utr-enhanced; test "$(cat "$B/stock90-owner")" = utr-stock-candidate-1; if [ -x "$B/service.sh" ]; then mv "$B/service.sh" "$B/service.sh.disabled"; fi; P=/var/run/utr-enhanced.pid; if [ -r "$P" ]; then p=$(cat "$P"); case "$p" in ""|*[!0-9]*) exit 1;; esac; if [ -r /proc/$p/cmdline ] && tr "\000" " " < /proc/$p/cmdline | grep -Fq /etc/persistent/utr-enhanced/service.sh; then kill "$p"; fi; fi; sleep 7; if grep -q UTR_RC3_GUARD_BEGIN "$B/v05/health09.sh"; then /bin/sh "$B/v05/health09.sh" --guard-remove; fi; killall utr-web utr-gateway-lan 2>/dev/null || true; rm -f "$P"; while iptables -C INPUT -p tcp --dport 8443 -j UTR_V05 2>/dev/null; do iptables -D INPUT -p tcp --dport 8443 -j UTR_V05; done; if iptables -L UTR_V05 -n >/dev/null 2>&1; then iptables -F UTR_V05; iptables -X UTR_V05; fi'
 }
-sizecheck(){ r 'set -e; umask 077; T=$(mktemp /tmp/utr90-size.XXXXXX); trap '\''rm -f "$T"'\'' EXIT; tar -czf "$T" -C /etc persistent; n=$(wc -c < "$T"); c=$(wc -c < /tmp/system.cfg); echo "Archive + config + reserve: $((n+c+20000)) / 350000"; [ $((n+c+20000)) -le 350000 ]'; }
+sizecheck(){
+  local n
+  n=$(r 'set -e; umask 077; T=$(mktemp /tmp/utr90-size.XXXXXX); trap '\''rm -f "$T"'\'' EXIT; tar -czf "$T" -C /etc persistent; n=$(wc -c < "$T"); c=$(wc -c < /tmp/system.cfg); rm -f "$T"; echo $((n+c))')
+  storage_fits "$n" 'before flash was written'
+}
 verify_web(){
  scp -q -O "$TARGET:$B/v05/utr.crt" "$S/cert"
  token=$(r "cat '$B/v05/auth-token'"); [[ "$token" =~ ^[A-Za-z0-9+/]{40,100}={0,2}$ ]] || fail 'Bad token format'
@@ -58,7 +63,8 @@ case "$MODE" in
   files=(utr-web.gz utr-gateway-lan status.sh action.sh apply.sh health09.sh scan11.sh recovery11.sh connect20.sh scan20.sh display30.sh tools30.sh)
   mkdir "$S/v05"
   for f in "${files[@]}"; do [[ -f "$D/v05/$f" && ! -L "$D/v05/$f" ]] || fail "Missing $f"; cp "$D/v05/$f" "$S/v05/"; done
-  if [[ -f "$D/v05/lcd-recover40.sh" && ! -L "$D/v05/lcd-recover40.sh" ]]; then cp "$D/v05/lcd-recover40.sh" "$S/v05/"; fi
+  [[ -f "$D/v05/lcd-recover40.sh" && ! -L "$D/v05/lcd-recover40.sh" ]] || fail 'Missing lcd-recover40.sh'
+  cp "$D/v05/lcd-recover40.sh" "$S/v05/"
   [[ -f "$D/service.sh" && ! -L "$D/service.sh" ]] || fail 'Missing service'; cp "$D/service.sh" "$S/"
   # Compare against manifest without executing arbitrary manifest paths.
   (cd "$S" && python3 "$ROOT/tools/runtime-manifest.py") > "$S/calculated"
@@ -100,7 +106,7 @@ case "$MODE" in
   printf '%s\n' "$old" | r 'umask 077; cat > /etc/persistent/utr-enhanced/stock90-cron'
   sizecheck
   r 'set -e; cmp -s /tmp/system.cfg /tmp/utr90-before.cfg; cp /tmp/utr90-after.cfg /tmp/system.cfg; if ! cfgmtd -f /tmp/system.cfg -w -p /etc/; then cp /tmp/utr90-before.cfg /tmp/system.cfg; exit 1; fi; rm -f /tmp/utr90-before.cfg /tmp/utr90-after.cfg'
-  r 'set -e; umask 077; V=$(mktemp -d /tmp/utr90-verify.XXXXXX); trap '\''rm -rf "$V"'\'' EXIT; cfgmtd -r -f "$V/system.cfg" -p "$V/" >/dev/null; grep -Fx "cron.1.job.1.cmd=/etc/persistent/utr-enhanced/service.sh" "$V/system.cfg"; for f in service.sh stock90-owner stock90-cron v05/utr-web.gz v05/utr-gateway-lan v05/auth-token v05/utr.key; do cmp -s "/etc/persistent/utr-enhanced/$f" "$V/persistent/utr-enhanced/$f"; done'
+  r 'set -e; umask 077; V=$(mktemp -d /tmp/utr90-verify.XXXXXX); trap '\''rm -rf "$V"'\'' EXIT; cfgmtd -r -f "$V/system.cfg" -p "$V/" >/dev/null; grep -Fx "cron.1.job.1.cmd=/etc/persistent/utr-enhanced/service.sh" "$V/system.cfg"; for f in service.sh stock90-owner stock90-cron v05/utr-web.gz v05/utr-gateway-lan v05/lcd-recover40.sh v05/auth-token v05/utr.key; do cmp -s "/etc/persistent/utr-enhanced/$f" "$V/persistent/utr-enhanced/$f"; done'
   echo 'PASS flash readback. Reboot validation still required.';;
  remove)
   [[ ${2:-} == --confirm-remove ]] || fail 'Usage: stock90.sh remove --confirm-remove'

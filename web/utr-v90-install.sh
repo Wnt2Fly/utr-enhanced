@@ -5,6 +5,7 @@ umask 077
 mode600(){ local mode; mode=$(stat -c %a "$1" 2>/dev/null || stat -f %OLp "$1"); [[ "$mode" == 600 ]]; }
 cd "$HOME/utr-enhanced/web"
 ROOT=$PWD
+. "$ROOT/../tools/storage-budget.sh"
 REL="$ROOT/releases/v90-$(date +%Y%m%d-%H%M%S)-$$"
 mkdir -p "$REL/original" "$REL/build"
 # A short socket path avoids Unix domain socket pathname limits.
@@ -1225,23 +1226,21 @@ ssh -S "$S" utr 'set -e; chmod 600 /tmp/auth-token; B=/etc/persistent/utr-enhanc
 ROLLBACK
 chmod 700 "$REL/rollback.sh"
 rollback(){ local rc=$?; trap - ERR; echo 'Upgrade failed; attempting to restore previous installed version' >&2; s ../original/{utr-web.gz,utr-gateway-lan,status.sh,action.sh,health09.sh,display30.sh,tools30.sh,service.sh,apply.sh,connect20.sh,auth-token} utr:/tmp/ && s "$ROOT/watchdog90.sh" utr:/tmp/utr-watchdog90.sh && r 'set -e; chmod 600 /tmp/auth-token; B=/etc/persistent/utr-enhanced/v05; for f in utr-web.gz utr-gateway-lan status.sh action.sh health09.sh display30.sh tools30.sh apply.sh connect20.sh; do cp "/tmp/$f" "$B/$f.restore"; chmod 700 "$B/$f.restore"; mv "$B/$f.restore" "$B/$f"; rm -f "/tmp/$f"; done; E=/etc/persistent/utr-enhanced; cp /tmp/service.sh "$E/service.sh.restore"; chmod 755 "$E/service.sh.restore"; mv "$E/service.sh.restore" "$E/service.sh"; cp /tmp/service.sh "$B/service.sh.restore"; chmod 755 "$B/service.sh.restore"; mv "$B/service.sh.restore" "$B/service.sh"; rm -f /tmp/service.sh; cp /tmp/auth-token "$B/auth-token.restore"; chmod 600 "$B/auth-token.restore"; mv "$B/auth-token.restore" "$B/auth-token"; rm -f /tmp/auth-token "$B/auth-secret" "$B/lcd-recover40.sh"; chmod 700 /tmp/utr-watchdog90.sh; sh /tmp/utr-watchdog90.sh restart; if grep -q UTR_RC3_GUARD_BEGIN "$B/health09.sh"; then /bin/sh "$B/health09.sh" --guard-only || exit 1; fi; sleep 10; cfgmtd -f /tmp/system.cfg -w -p /etc/' || echo "Automatic rollback incomplete; run $REL/rollback.sh" >&2; exit "$rc"; }
-# Check the conservative storage budget before changing active files.
-# FILES is the seven replaced app files. Also count apply.sh, connect20.sh,
-# lcd-recover40.sh, and both persistent service.sh copies. A missing v05 copy contributes 0.
-NEW=$(wc -c "${FILES[@]}" apply.sh connect20.sh service.sh lcd-recover40.sh | awk 'END{print $1}')
-NEW=$((NEW + $(wc -c < service.sh)))
-OLD=$(cd ../original && wc -c "${FILES[@]}" apply.sh connect20.sh service.sh service-v05.sh | awk 'END{print $1}')
-OLD_TOKEN=$(wc -c < ../original/auth-token); NEW_TOKEN=$OLD_TOKEN
-if ! grep -Eq '^p2\$[0-9a-f]{32}\$[0-9a-f]{64}$' ../original/auth-token; then NEW_TOKEN=100; fi
-OLD_SECRET=$(r 'if [ -f /etc/persistent/utr-enhanced/v05/auth-secret ]; then wc -c < /etc/persistent/utr-enhanced/v05/auth-secret; else echo 0; fi' | tr -d '[:space:]')
-[[ "$OLD_SECRET" =~ ^[0-9]+$ ]] || { echo 'Could not read auth-secret size'; exit 1; }
-NEW_SECRET=$OLD_SECRET; [[ "$OLD_SECRET" == 0 ]] && NEW_SECRET=64
-NEW=$((NEW + NEW_TOKEN + NEW_SECRET)); OLD=$((OLD + OLD_TOKEN + OLD_SECRET))
-CUR=$(r 'umask 077; T=$(mktemp /tmp/utr30-size.XXXXXX); tar -czf "$T" -C /etc persistent; n=$(wc -c < "$T"); c=$(wc -c < /tmp/system.cfg); rm -f "$T"; echo $((n+c))')
-[[ "$CUR" =~ ^[0-9]+$ ]]; echo "Storage projection: $((CUR+NEW-OLD)) bytes; with reserve: $((CUR+NEW-OLD+20000)) / 350000 bytes"
-# Only use the revised budget on the exact hardware partition layout observed on BZ.6.6.118.
-r 'grep -Eq "^mtd10: 00100000 00010000 .cfg.$" /proc/mtd' || { echo 'Unexpected cfg partition; refusing upgrade'; exit 1; }
-test $((CUR+NEW-OLD+20000)) -le 350000 || { echo 'Conservative storage precheck failed'; exit 1; }
+# Measure the compressed archive this upgrade would write. The overlay stays
+# in /tmp. A verifier that is not already p2$ is staged as 100 incompressible
+# bytes, and a missing auth-secret as 64. Both service.sh copies are included.
+# Application files are not replaced and flash is not written here.
+r 'grep -Eq "^mtd10: 00100000 00010000 .cfg.$" /proc/mtd' || { echo 'PRE-DEPLOYMENT ABORT: unexpected cfg partition. No application files were replaced and flash was not written.'; exit 1; }
+r 'rm -rf /tmp/utr-proj-new; mkdir -m 700 /tmp/utr-proj-new'
+s "${FILES[@]}" apply.sh connect20.sh service.sh lcd-recover40.sh utr:/tmp/utr-proj-new/
+s "$ROOT/../tools/project-storage.sh" utr:/tmp/utr-project-storage.sh
+if ! PROJ=$(r 'sh /tmp/utr-project-storage.sh'); then
+  r 'rm -rf /tmp/utr-proj-new /tmp/utr-project-storage.sh' || true
+  echo 'PRE-DEPLOYMENT ABORT: could not measure the staged configuration. No application files were replaced and flash was not written.'
+  exit 1
+fi
+r 'rm -f /tmp/utr-project-storage.sh' || true
+storage_fits "$PROJ" || exit 1
 # Use the existing router certificate via authenticated SSH.
 # The stored verifier is not a login credential. A legacy bearer still is, until
 # the new gateway rewrites it. No password, key, or token is printed or committed.
@@ -1358,7 +1357,7 @@ check 'display without action header' 404 -K curl-auth.conf -X POST "$URL/action
 for endpoint in profile30 bench30 device30; do check "action $endpoint rejects junk" 400 -K curl-auth.conf -X POST -H 'X-UTR-Action: 1' --data-binary $'!\n!\n' "$URL/action/$endpoint"; done
 check 'unknown action' 400 -K curl-auth.conf -X POST -H 'X-UTR-Action: 1' "$URL/action/not-allowed"
 # No actual display or network mutation is performed by the tests.
-r 'set -e; umask 077; T=$(mktemp /tmp/utr30-size.XXXXXX); tar -czf "$T" -C /etc persistent; n=$(wc -c < "$T"); c=$(wc -c < /tmp/system.cfg); rm -f "$T"; echo "Estimated archive + config: $((n+c)) bytes"; [ $((n+c+20000)) -le 350000 ]; cfgmtd -f /tmp/system.cfg -w -p /etc/; V=$(mktemp -d /tmp/utr30-verify.XXXXXX); trap '\''rm -rf "$V"'\'' EXIT; cfgmtd -r -f "$V/system.cfg" -p "$V/"; for f in utr-web.gz utr-gateway-lan status.sh action.sh health09.sh display30.sh tools30.sh; do a=$(sha256sum "/etc/persistent/utr-enhanced/v05/$f" | cut -d" " -f1); b=$(sha256sum "$V/persistent/utr-enhanced/v05/$f" | cut -d" " -f1); [ "$a" = "$b" ]; echo "Verified $f"; done; for f in apply.sh connect20.sh service.sh lcd-recover40.sh auth-token auth-secret; do a=$(sha256sum "/etc/persistent/utr-enhanced/v05/$f" | cut -d" " -f1); b=$(sha256sum "$V/persistent/utr-enhanced/v05/$f" | cut -d" " -f1); [ "$a" = "$b" ]; echo "Verified $f"; done; for f in auth-token auth-secret utr.key; do m=$(stat -c %a "/etc/persistent/utr-enhanced/v05/$f"); [ "$m" = 600 ] || exit 1; done; a=$(sha256sum /etc/persistent/utr-enhanced/service.sh | cut -d" " -f1); b=$(sha256sum "$V/persistent/utr-enhanced/service.sh" | cut -d" " -f1); [ "$a" = "$b" ]; echo "Verified top-level service.sh"'
+r "BUDGET=$UTR_STORAGE_BUDGET; RESERVE=$UTR_STORAGE_RESERVE; "'set -e; umask 077; T=$(mktemp /tmp/utr30-size.XXXXXX); tar -czf "$T" -C /etc persistent; n=$(wc -c < "$T"); c=$(wc -c < /tmp/system.cfg); rm -f "$T"; echo "Estimated archive + config: $((n+c)) bytes"; [ $((n+c+RESERVE)) -le "$BUDGET" ] || { echo "PRE-DEPLOYMENT ABORT: flash write was not started. Archive plus config plus reserve exceeds the storage budget."; exit 1; }; cfgmtd -f /tmp/system.cfg -w -p /etc/; V=$(mktemp -d /tmp/utr30-verify.XXXXXX); trap '\''rm -rf "$V"'\'' EXIT; cfgmtd -r -f "$V/system.cfg" -p "$V/"; for f in utr-web.gz utr-gateway-lan status.sh action.sh health09.sh display30.sh tools30.sh; do a=$(sha256sum "/etc/persistent/utr-enhanced/v05/$f" | cut -d" " -f1); b=$(sha256sum "$V/persistent/utr-enhanced/v05/$f" | cut -d" " -f1); [ "$a" = "$b" ]; echo "Verified $f"; done; for f in apply.sh connect20.sh service.sh lcd-recover40.sh auth-token auth-secret; do a=$(sha256sum "/etc/persistent/utr-enhanced/v05/$f" | cut -d" " -f1); b=$(sha256sum "$V/persistent/utr-enhanced/v05/$f" | cut -d" " -f1); [ "$a" = "$b" ]; echo "Verified $f"; done; for f in auth-token auth-secret utr.key; do m=$(stat -c %a "/etc/persistent/utr-enhanced/v05/$f"); [ "$m" = 600 ] || exit 1; done; a=$(sha256sum /etc/persistent/utr-enhanced/service.sh | cut -d" " -f1); b=$(sha256sum "$V/persistent/utr-enhanced/service.sh" | cut -d" " -f1); [ "$a" = "$b" ]; echo "Verified top-level service.sh"'
 trap - ERR
 if ((RESUME94)); then
     echo 'Restoring saved continuous LCD playlist'
