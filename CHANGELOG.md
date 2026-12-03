@@ -1,5 +1,28 @@
 # Changelog
 
+## Unreleased — WAN SSH during boot
+
+Continuous external TCP monitoring during a reboot of the development router, firmware BZ.6.6.118, WAN interface `ath5`, WAN IPv6 `fd1a:9826:66d0:bfe2:8eed:e1ff:fe6e:4666`:
+
+- First successful WAN SSH: 21:08:10.531
+- Last successful WAN SSH: 21:09:02.120
+- 83 successful WAN SSH connections
+- Exposure window: 51.589 seconds
+- No successful connections to 8080 or 8443
+- SSH exposure stopped once the management firewall guard became effective
+
+An earlier sampled IPv4 reboot monitor recorded 723 probes and zero successful connections. That sample is not proof of zero IPv4 boot exposure.
+
+### Limitation
+
+The tree has no startup hook that runs before native Dropbear. The persistent hook this project installs is minute cron (`* * * * *`) launching `service.sh`. That process applies `UTR_RC3` before the admin listeners and again on later passes. Dropbear is already accepting WAN IPv6 SSH by then. The measured window matches that minute boundary. `/etc/persistent/profile` is a login file and is not a boot hook. This tree does not install `rc.prestart`, `rc.poststart`, or an inittab change. `sshd.*` and `iptables.*` key names can be probed, but no captured UTR `system.cfg` shows a listen or firewall entry that native init applies before Dropbear, so this change does not write those keys.
+
+`UTR_RC3` still returns `lo` and `br-lan`, drops TCP 22, 8080, and 8443 on every other interface for both IPv4 and IPv6, and is put back at the front of `INPUT` when a later pass finds it missing or displaced. Forwarding, VPN, and IPv6 addressing are unchanged. That repair starts only after cron has launched the watchdog. The cron schedule is unchanged.
+
+The first watchdog pass now records `/tmp/utr93-boot-order` before it applies the chain. `ssh22=yes` means port 22 was already listening. That record is how a later boot shows the pre-Dropbear window is still open. It is not a closure of the window.
+
+This limitation is not hardware-validated as a fix. Boot exposure is not gone. The procedure is `docs/WAN-BOOT-SSH.md`.
+
 ## Unreleased — Independent LCD recovery
 
 Hardware testing of 0.9 Public Beta 2 confirmed a defect in custom LCD crash recovery. The fix below is source and host-test only. It has not been run on the router. The Public Beta 2 hardware results later in this file are unchanged.

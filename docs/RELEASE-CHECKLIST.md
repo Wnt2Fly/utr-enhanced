@@ -1,6 +1,6 @@
 # UTR Enhanced 0.9 Public Beta 2 release checklist
 
-UTR Enhanced 0.9 Public Beta 2 is the validated development baseline for BZ.6.6.118 on one device. 59 integration and 107 browser checks passed after reboot. Maintainer reports additional functional and WAN tests passed. Early boot firewall and HTTPS readiness are not established; do not advertise uninterrupted protection.
+UTR Enhanced 0.9 Public Beta 2 is the validated development baseline for BZ.6.6.118 on one device. 59 integration and 107 browser checks passed after reboot. Maintainer reports additional functional and WAN tests passed. Continuous WAN monitoring confirmed native IPv6 SSH before the guard (`docs/WAN-BOOT-SSH.md`). Do not advertise that boot exposure as closed. HTTPS readiness during early boot is not established.
 
 ## Distribution
 

@@ -1,6 +1,8 @@
 # UTR_RC3_GUARD_BEGIN
-# This block is embedded in health09.sh, which the existing service samples every minute.
-# No native policy, forwarding rule, DNS listener or VPN transport is modified.
+# Embedded in health09.sh. service.sh calls --guard-only from its listener loop after minute cron starts that loop.
+# Native Dropbear is started by firmware init before either call. This block does not run first. See docs/WAN-BOOT-SSH.md.
+# A later native firewall flush is repaired only on a later pass of this block.
+# No native policy, forwarding rule, DNS listener, or VPN transport is modified. IPv6 is not disabled.
 guard93_rules() {
  printf '%s\n' '-N UTR_RC3' '-A UTR_RC3 -i lo -j RETURN' '-A UTR_RC3 -i br-lan -j RETURN' '-A UTR_RC3 -p tcp -m tcp --dport 22 -j DROP' '-A UTR_RC3 -p tcp -m tcp --dport 8080 -j DROP' '-A UTR_RC3 -p tcp -m tcp --dport 8443 -j DROP'
 }

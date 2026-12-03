@@ -29,7 +29,7 @@ After smoke testing, either remove it or explicitly commit:
 ./tools/stock90.sh commit --confirm-flash
 ```
 
-The commit only accepts a configuration with no existing cron jobs; it installs the previously observed cron startup record, verifies that the live config has not changed since snapshot and performs flash readback. It does not change `/etc/persistent/profile`. Startup after reboot must still be verified. The current 350,000-byte budget with 20,000-byte reserve is retained. Never bypass it.
+The commit only accepts a configuration with no existing cron jobs; it installs the previously observed cron startup record, verifies that the live config has not changed since snapshot and performs flash readback. It does not change `/etc/persistent/profile`. That file is a login script, not a boot hook. The cron record starts `service.sh` once a minute, after native Dropbear. Continuous monitoring confirmed WAN IPv6 SSH during that gap (`docs/WAN-BOOT-SSH.md`). Startup after reboot must still be verified. The current 350,000-byte budget with 20,000-byte reserve is retained. Never bypass it.
 
 ## Remove a stock90-owned installation
 
@@ -44,6 +44,6 @@ Removal refuses legacy installations, changed owned cron entries, or extra jobs 
 ## Outstanding release gates
 
 - Test on a separate stock UTR, trial discard, commit, reboot, remove, and second reboot.
-- Independent upstream WAN/IPv6 isolation, physical LCD behavior and native forwarding tests.
+- Independent upstream WAN/IPv6 isolation, including the continuous boot probe in `docs/WAN-BOOT-SSH.md`, plus physical LCD behavior and native forwarding tests.
 - Audit source, Git history, embedded assets, and license/third-party rights.
 - Native DHCP/DNS, wireless, SSH and firewall editing remain out of scope until native apply/rollback semantics are verified. The existing native80 report is required for further work.

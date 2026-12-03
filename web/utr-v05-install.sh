@@ -188,6 +188,13 @@ while true; do
  "$B/apply.sh"
  # UTR_RC3_BOOT_BEGIN
  # Drop WAN SSH, 8080 and 8443 before the admin UI listens.
+ # Native Dropbear is already started by firmware init. Minute cron starts this loop later.
+ if [ ! -s /tmp/utr93-boot-order ]; then
+  _sshd=no
+  if command -v netstat >/dev/null 2>&1 && netstat -lnt 2>/dev/null | grep -Eq ':22[[:space:]]'; then _sshd=yes; fi
+  _up=$(cut -d. -f1 /proc/uptime 2>/dev/null || echo unknown)
+  printf 'before-guard ssh22=%s uptime=%s\n' "$_sshd" "$_up" > /tmp/utr93-boot-order
+ fi
  if [ -f "$B/health09.sh" ] && grep -q UTR_RC3_GUARD_BEGIN "$B/health09.sh"; then
   if ! /bin/sh "$B/health09.sh" --guard-only >/tmp/utr93-boot.log 2>&1; then
    killall utr-web utr-gateway-lan 2>/dev/null || true
