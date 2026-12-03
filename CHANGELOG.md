@@ -1,5 +1,8 @@
 # Changelog
 
+## 9.0 RC — Cookie header test
+- The integration test reads the login cookie before the verifier rejection replaces those headers.
+
 ## 9.0 RC — API dashboard rejection
 - An API request for `/` that sends the stored verifier gets 401, not a login redirect. A browser request without `X-UTR-API` still redirects to the login page.
 

@@ -157,7 +157,7 @@ The archive includes the precompiled RC4 runtime. See `RELINK.md` and `licenses/
 ./install.sh trial runtime --confirm-stock
 ```
 
-Trial creates a private backup and newly generated admin password under `~/utr-private-backups/`, starts the service, and checks the management guard and certificate-verified HTTPS. Open https://192.168.29.1:8443 and use username `admin` with the password stored in the printed backup directory. The certificate is self-signed; verify it against the backed-up certificate before trusting it. Never publish backups or passwords.
+Trial creates a private backup and newly generated admin password under `~/utr-private-backups/`, starts the service, and checks the management guard and certificate-verified HTTPS. It does not prompt for a password: it prints `Trial running; password and private backup:` and that directory, and the password is the file `admin-password` there. Open https://192.168.29.1:8443 and use username `admin` with that file. The certificate is self-signed; verify it against the backed-up certificate before trusting it. Never publish backups or passwords.
 
 Do not click Save settings to flash, reboot, or perform native settings changes during trial. Native operations can persist the trial unexpectedly. If trial fails, inspect the error and use the owned removal command below if applicable; automatic rollback is not guaranteed. After checking operation, explicitly persist the installation:
 
@@ -182,7 +182,7 @@ Fresh trial, commit and removal have not been validated on physical hardware. Th
 
 ## Developer installation and validation
 
-Existing compatible developer installations use the Git-tracked developer upgrade tooling, not the public stock installer. See [development toolkit](docs/TOOLKIT.md), [RC4 notes](docs/RC4.md) and [stock installation notes](docs/STOCK-INSTALL-90.md). Do not run archived installers sequentially on stock hardware. Developer builds require the ARM GNU cross-compiler and development dependencies. Verify host keys and maintain a private recovery backup.
+Existing compatible developer installations use the Git-tracked developer upgrade tooling, not the public stock installer. `web/utr-v90-install.sh` does not prompt for a password. When the stored token is already an `s1$` or `p2$` verifier, set `UTR_ADMIN_PASSWORD` to the existing web admin password, or it exits with `Stored password verifier is not a login credential. Set UTR_ADMIN_PASSWORD to the web admin password.` It signs in as `admin` at https://192.168.29.1:8443. A legacy base64 bearer is used as-is. See [development toolkit](docs/TOOLKIT.md), [RC4 notes](docs/RC4.md) and [stock installation notes](docs/STOCK-INSTALL-90.md). Do not run archived installers sequentially on stock hardware. Developer builds require the ARM GNU cross-compiler and development dependencies. Verify host keys and maintain a private recovery backup.
 
 ### Cross-compile utr-web and utr-gateway-lan
 
