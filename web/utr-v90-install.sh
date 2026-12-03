@@ -1201,6 +1201,7 @@ python3 "$ROOT/patch-keys90.py" service.sh
 python3 "$ROOT/patch-keys90.py" apply.sh
 python3 "$ROOT/patch-connect20.py" connect20.sh
 python3 "$ROOT/patch-watchdog90.py" service.sh
+python3 "$ROOT/patch-v05-firewall.py" service.sh
 sh -n service.sh
 sh -n apply.sh
 sh -n connect20.sh
