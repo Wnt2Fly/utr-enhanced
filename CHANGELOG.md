@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased — Release engineering
+
+Development and release rules are in `AGENTS.md`, `THREAT-MODEL.md`, `SECURITY.md`, `docs/RELEASE-CHECKLIST.md`, and `docs/SECURITY-TEST-PLAN.md`. GitHub Actions runs host quality gates only. Merging to `main` does not publish a release. The WAN IPv6 SSH boot window recorded below remains open.
+
 ## Unreleased — WAN SSH during boot
 
 Continuous external TCP monitoring during a reboot of the development router, firmware BZ.6.6.118, WAN interface `ath5`, WAN IPv6 `fd1a:9826:66d0:bfe2:8eed:e1ff:fe6e:4666`:

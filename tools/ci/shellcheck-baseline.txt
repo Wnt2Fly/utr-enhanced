@@ -1,0 +1,6 @@
+# Pre-existing ShellCheck warnings. A higher count fails CI.
+# Do not raise a count to hide a new finding. These lines are not clean.
+tools/backup80.sh SC2174 1
+tools/reboot90.sh SC2034 1
+tools/reboot90.sh SC2174 1
+tools/release90.sh SC2174 1
