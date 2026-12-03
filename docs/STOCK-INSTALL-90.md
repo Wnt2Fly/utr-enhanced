@@ -21,6 +21,8 @@ Point SSH alias `utr` at the second router; verify its identity and host key sep
 ./tools/stock90.sh trial ~/utr-release-artifacts/utr-90-runtime --confirm-stock
 ```
 
+`verify_web` requires the authenticated dashboard to contain `0.9 Beta 2`. A runtime exported while the device still served `9.0 release candidate RC4` fails that check after the service has started. Build the bundle from this tree before the trial. The check is not optional.
+
 The trial creates a new application directory, fresh random password and self-signed IP SAN certificate, takes a private snapshot, retains current driver hide/GRO values, disables optional recovery by default and starts the application without an intentional flash write. Use the printed private backup path to find `admin-password` and `utr.crt`. Verify TLS with the supplied certificate; do not ignore certificate warnings. A trial failure can leave staged files; inspect and remove the owned trial before retrying. No network configuration changes should be made while trialing.
 
 After smoke testing, either remove it or explicitly commit:

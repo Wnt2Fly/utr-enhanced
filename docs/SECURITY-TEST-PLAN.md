@@ -164,7 +164,17 @@ Still required before this regression case can be called fully revalidated:
 
 ## Release hardware that is not a regression case
 
-These are required before a downloadable release and are also absent from CI:
+These are required before a downloadable release and are also absent from CI.
+
+### Stock trial before flash
+
+Status: service start recorded on the development router, firmware `BZ.6.6.118`. Flash persistence and reboot were not run. The earlier report of missing native IPv6 configuration was not reproduced on this trial, and this note does not say that report is fixed. `REG-WAN-SSH-BOOT` stays open.
+
+The bundle was the earlier RC4 dashboard runtime plus `lcd-recover40.sh`. The service started. `verify_web` then failed because that page still contained `9.0 release candidate RC4`. The check still requires `0.9 Beta 2`.
+
+Recorded before that failure: certificate-verified HTTPS returned 303 when unauthenticated, authenticated HTTPS returned 200, both firewall guards exited 0, native IPv4 and IPv6 configuration entries were unchanged, all seven native `ip6tables.*` entries were still present, and native and Enhanced firewall rules were both present. The next checkpoint is configuration persistence to flash and reboot.
+
+Still required before a downloadable release, and also absent from CI:
 
 - Fresh installation: `install.sh check`, `trial --confirm-stock`, `commit --confirm-flash` on a separate stock router.
 - Upgrade from the previous install, then a forced failure whose rollback restores the previous application files. The 400,000-byte budget is checked by `tools/test-storage-budget.py` on the host. That test does not write flash and does not run `cfgmtd`.

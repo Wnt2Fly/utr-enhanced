@@ -1,9 +1,14 @@
 #!/usr/bin/env python3
-"""Make the legacy UTR_V05 INPUT jump idempotent.
+"""Make the legacy UTR_V05 chain and INPUT jump idempotent.
 
 iptables -C without -m tcp does not see the saved rule
 `-A INPUT -p tcp -m tcp --dport 8443 -j UTR_V05`, so every service pass
 inserted another copy. Reconcile that exact jump instead.
+
+The chain setup beside that jump calls iptables directly. -N and -C hide
+stderr, and -L, -I, and -A do not, so a busy xtables lock is printed on the
+service log and treated as a missing chain or a missing rule. The same three
+rules now go through v05_ipt. Lock exhaustion does not insert.
 """
 from pathlib import Path
 import sys
@@ -11,6 +16,12 @@ import sys
 MARK = '# UTR_V05_JUMP_BEGIN'
 OLD = '   (iptables -C INPUT -p tcp --dport 8443 -j UTR_V05 2>/dev/null || iptables -I INPUT 1 -p tcp --dport 8443 -j UTR_V05); then\n'
 NEW = '   v05_input_jump; then\n'
+CHAIN_OLD = (
+    ' if (iptables -N UTR_V05 2>/dev/null || iptables -L UTR_V05 -n >/dev/null) &&\n'
+    '    (iptables -C UTR_V05 -i br-lan -s 192.168.29.0/24 -j ACCEPT 2>/dev/null || iptables -I UTR_V05 1 -i br-lan -s 192.168.29.0/24 -j ACCEPT) &&\n'
+    '    (iptables -C UTR_V05 -j DROP 2>/dev/null || iptables -A UTR_V05 -j DROP) &&\n'
+)
+CHAIN_NEW = ' if v05_chain &&\n'
 FUNC = r'''# UTR_V05_JUMP_BEGIN
 # One exact UTR_V05 jump, directly after UTR_RC3 when that jump exists.
 # Delete only that saved rule. Leave every other INPUT rule alone.
@@ -24,10 +35,33 @@ v05_ipt() {
   if ! grep -q 'xtables lock' "$_e"; then rm -f "$_e"; return "$_r"; fi
   rm -f "$_e"
   _i=$((_i + 1))
-  [ "$_i" -lt 5 ] || return 1
+  [ "$_i" -lt 5 ] || return 4
   sleep 1
  done
- return 1
+ return 4
+}
+# Same three UTR_V05 rules as the legacy chain setup. Stdout stays off the
+# service log. A busy xtables lock is retried inside v05_ipt. Status 4 means
+# the lock was still busy: do not insert.
+v05_chain() {
+ _s=0
+ v05_ipt -N UTR_V05 >/dev/null || _s=$?
+ if [ "$_s" -ne 0 ]; then
+  [ "$_s" -eq 4 ] && return 1
+  v05_ipt -L UTR_V05 -n >/dev/null || return 1
+ fi
+ _s=0
+ v05_ipt -C UTR_V05 -i br-lan -s 192.168.29.0/24 -j ACCEPT >/dev/null || _s=$?
+ if [ "$_s" -ne 0 ]; then
+  [ "$_s" -eq 4 ] && return 1
+  v05_ipt -I UTR_V05 1 -i br-lan -s 192.168.29.0/24 -j ACCEPT >/dev/null || return 1
+ fi
+ _s=0
+ v05_ipt -C UTR_V05 -j DROP >/dev/null || _s=$?
+ if [ "$_s" -ne 0 ]; then
+  [ "$_s" -eq 4 ] && return 1
+  v05_ipt -A UTR_V05 -j DROP >/dev/null || return 1
+ fi
 }
 v05_input_jump() {
  _in=$(v05_ipt -S INPUT) || return 1
@@ -106,7 +140,13 @@ END {
 path = Path(sys.argv[1])
 text = path.read_text()
 if MARK in text and OLD not in text:
+    if CHAIN_OLD in text:
+        raise SystemExit('jump patched but UTR_V05 chain setup still calls iptables directly')
     raise SystemExit(0)
-if MARK in text or text.count(OLD) != 1 or 'while true; do\n' not in text:
+if MARK in text or text.count(OLD) != 1 or text.count(CHAIN_OLD) != 1 or 'while true; do\n' not in text:
     raise SystemExit('service.sh has no single legacy UTR_V05 jump')
-path.write_text(text.replace('while true; do\n', FUNC + 'while true; do\n', 1).replace(OLD, NEW, 1))
+path.write_text(
+    text.replace('while true; do\n', FUNC + 'while true; do\n', 1)
+    .replace(CHAIN_OLD, CHAIN_NEW, 1)
+    .replace(OLD, NEW, 1)
+)

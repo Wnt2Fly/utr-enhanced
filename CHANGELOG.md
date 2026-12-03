@@ -1,5 +1,32 @@
 # Changelog
 
+## Unreleased — Stock trial version check
+
+A stock trial on the development router, firmware BZ.6.6.118, started the service. The bundle was the earlier RC4 dashboard runtime plus `lcd-recover40.sh`. `verify_web` in `tools/stock90.sh` still requires the authenticated dashboard to contain `0.9 Beta 2`. The page served by that runtime still contained `9.0 release candidate RC4`, so the installer reported failure after the service was up. `verify_web` is unchanged. This change does not remove that check.
+
+The tracked dashboard title, the sidebar `Local administration · 0.9 Beta 2`, the About card, and the login footer already say `0.9 Beta 2`. That is the string the installer checks. The next trial has to use a runtime built from this tree. An exported RC4 `utr-web.gz` does not pass the check. This change does not deploy to a router and does not publish a release.
+
+Recorded on that trial before the version check failed:
+
+- Certificate-verified HTTPS returned 303 when unauthenticated.
+- Authenticated HTTPS returned 200.
+- Both firewall guards exited 0.
+- Native IPv4 and IPv6 configuration entries were unchanged.
+- All seven native `ip6tables.*` entries were still present.
+- Native and Enhanced firewall rules were both present.
+
+The earlier report of missing native IPv6 configuration was not reproduced. This note does not say that report is fixed. The next checkpoint is configuration persistence to flash and reboot. That checkpoint has not been run.
+
+`REG-WAN-SSH-BOOT` stays open. The LAN SSH listen candidate stays a candidate.
+
+### xtables lock during service startup
+
+Service startup can log `Another app is currently holding the xtables lock`. The calls that still leave iptables stderr on the service log are the legacy `UTR_V05` chain setup in `web/utr-v05-install.sh` lines 207–209: `iptables -L UTR_V05`, `iptables -I UTR_V05`, and `iptables -A UTR_V05`. `-N` and `-C` on those same lines hide stderr, so a busy lock is treated as a missing chain or a missing rule. `web/patch-v05-firewall.py` previously wrapped only the INPUT jump.
+
+Those commands run after `health09.sh --guard-only` in the same pass. `web/utr-v09-install.sh` lines 90–95 can start `health09.sh` in the background from `apply.sh`, and `tools/stock90.sh` line 95 runs `--guard-only` again while the service is up. Those paths hold the xtables lock. The chain commands do not.
+
+`v05_chain` sends the same three rules through `v05_ipt`. A lock message is retried up to five times and is not written to the service log. If the lock is still busy, the function returns without inserting. The rules stay: create `UTR_V05` when it is absent, one `br-lan` accept for `192.168.29.0/24`, one final drop, then the existing single INPUT jump. `tools/test-v05-firewall.py` is a host simulation. It is not a hardware validation of this warning.
+
 ## Unreleased — LAN SSH listen candidate
 
 `tools/ssh-lan-candidate.sh` rewrites a stock Dropbear port-22 listen from `-p 22` to `-p br-lan:22` and copies every other argument. It does not execute Dropbear, does not replace the stock binary, and does not write sshd keys or `system.ssh`. `tools/test-ssh-lan-candidate.py` is a host check. It is not a router result.

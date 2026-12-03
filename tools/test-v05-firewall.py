@@ -103,6 +103,10 @@ def patch_service(directory):
     text = service.read_text()
     subprocess.run(['sh', '-n', str(service)], check=True)
     assert 'iptables -I INPUT 1 -p tcp --dport 8443 -j UTR_V05' not in text
+    assert 'iptables -N UTR_V05' not in text
+    assert 'iptables -I UTR_V05' not in text
+    assert 'iptables -A UTR_V05' not in text
+    assert 'v05_chain &&' in text
     assert 'v05_input_jump; then' in text
     begin = text.index('# UTR_V05_JUMP_BEGIN\n')
     end = text.index('# UTR_V05_JUMP_END\n') + len('# UTR_V05_JUMP_END\n')
@@ -246,10 +250,136 @@ def test_replay_install_path():
         subprocess.run(['python3', str(ROOT / 'web' / 'replay-runtime.py'), str(out)], check=True)
         text = (out / 'service.sh').read_text()
         assert 'v05_input_jump; then' in text
+        assert 'v05_chain &&' in text
         assert 'iptables -I INPUT 1 -p tcp --dport 8443 -j UTR_V05' not in text
+        assert 'iptables -N UTR_V05' not in text
+        assert 'iptables -I UTR_V05' not in text
+        assert 'iptables -A UTR_V05' not in text
         assert text.count('# UTR_V05_JUMP_BEGIN') == 1
         subprocess.run(['sh', '-n', str(out / 'service.sh')], check=True)
         print('PASS the v9.0 replay patches the legacy jump')
+
+
+ACCEPT = '-i br-lan -s 192.168.29.0/24 -j ACCEPT'
+DROP = '-j DROP'
+CHAIN_MOCK = r'''#!/usr/bin/env python3
+import json, os, sys
+from pathlib import Path
+root = Path(os.environ['MOCKDIR'])
+state_path = root / 'state.json'
+log_path = root / 'log'
+fail_path = root / 'fail'
+state = json.loads(state_path.read_text())
+args = sys.argv[1:]
+with log_path.open('a') as log:
+    log.write(' '.join(args) + '\n')
+if fail_path.exists():
+    n = int(fail_path.read_text() or '0')
+    if n > 0:
+        fail_path.write_text(str(n - 1))
+        sys.stderr.write('Another app is currently holding the xtables lock. Stop it and retry.\n')
+        sys.exit(4)
+op = args[0]
+chain = args[1]
+if op == '-N':
+    if chain in state:
+        sys.stderr.write('iptables: Chain already exists.\n')
+        sys.exit(1)
+    state[chain] = []
+elif op == '-L':
+    if chain not in state:
+        sys.exit(1)
+    print('Chain ' + chain)
+    for rule in state[chain]:
+        print(rule)
+    sys.exit(0)
+elif op == '-C':
+    rule = ' '.join(args[2:])
+    sys.exit(0 if chain in state and rule in state[chain] else 1)
+elif op == '-I':
+    pos, rule = int(args[2]), ' '.join(args[3:])
+    state[chain].insert(pos - 1, rule)
+elif op == '-A':
+    state[chain].append(' '.join(args[2:]))
+else:
+    sys.exit(2)
+state_path.write_text(json.dumps(state))
+'''
+
+
+def run_chain(root, jump, state, fails=0):
+    mockdir = root / 'bin'
+    mockdir.mkdir(exist_ok=True)
+    mock = mockdir / 'iptables'
+    mock.write_text(CHAIN_MOCK)
+    mock.chmod(0o755)
+    sleep = mockdir / 'sleep'
+    sleep.write_text('#!/bin/sh\nexit 0\n')
+    sleep.chmod(0o755)
+    (mockdir / 'state.json').write_text(json.dumps(state))
+    (mockdir / 'log').write_text('')
+    fail_path = mockdir / 'fail'
+    if fails:
+        fail_path.write_text(str(fails))
+    elif fail_path.exists():
+        fail_path.unlink()
+    env = os.environ.copy()
+    env['PATH'] = str(mockdir) + ':' + env['PATH']
+    env['MOCKDIR'] = str(mockdir)
+    result = subprocess.run(
+        ['sh', '-c', '. "$1" && v05_chain', 'sh', str(jump)],
+        env=env, capture_output=True, text=True,
+    )
+    saved = json.loads((mockdir / 'state.json').read_text())
+    log = (mockdir / 'log').read_text().splitlines()
+    return result, saved, log
+
+
+def test_chain_rules_and_xtables_lock():
+    with tempfile.TemporaryDirectory() as d:
+        root = Path(d)
+        jump = patch_service(root)
+        native = {'INPUT': ['-i eth0 -j ACCEPT']}
+        result, state, log = run_chain(root, jump, dict(native))
+        assert result.returncode == 0, (result.returncode, result.stdout, result.stderr)
+        assert result.stderr == ''
+        assert result.stdout == ''
+        assert state['INPUT'] == native['INPUT']
+        assert state['UTR_V05'] == [ACCEPT, DROP]
+        assert log.count('-I UTR_V05 1 ' + ACCEPT) == 1
+        assert log.count('-A UTR_V05 ' + DROP) == 1
+        print('PASS UTR_V05 chain setup adds the LAN accept and the drop')
+
+        seeded = {
+            'INPUT': ['-i eth0 -j ACCEPT'],
+            'UTR_V05': ['-p udp -j ACCEPT'],
+        }
+        result, state, log = run_chain(root, jump, seeded)
+        assert result.returncode == 0, (result.returncode, result.stdout, result.stderr)
+        assert state['INPUT'] == seeded['INPUT']
+        assert state['UTR_V05'] == [ACCEPT, '-p udp -j ACCEPT', DROP]
+        assert log.count('-I UTR_V05 1 ' + ACCEPT) == 1
+        assert log.count('-A UTR_V05 ' + DROP) == 1
+        print('PASS an existing UTR_V05 rule stays between the accept and the drop')
+
+        done = {
+            'INPUT': ['-i eth0 -j ACCEPT'],
+            'UTR_V05': [ACCEPT, '-p udp -j ACCEPT', DROP],
+        }
+        result, state, log = run_chain(root, jump, dict(done), fails=1)
+        assert result.returncode == 0, (result.returncode, result.stdout, result.stderr)
+        assert 'xtables lock' not in result.stderr
+        assert result.stdout == ''
+        assert state == done
+        assert not any(line.startswith('-I ') or line.startswith('-A ') for line in log)
+        print('PASS a busy xtables lock does not print or insert another UTR_V05 rule')
+
+        result, state, log = run_chain(root, jump, dict(native), fails=5)
+        assert result.returncode != 0, (result.returncode, result.stdout, result.stderr)
+        assert 'xtables lock' not in result.stderr
+        assert state == native
+        assert log and all(line == '-N UTR_V05' for line in log)
+        print('PASS xtables lock exhaustion leaves UTR_V05 uncreated')
 
 
 if __name__ == '__main__':
@@ -259,3 +389,4 @@ if __name__ == '__main__':
     test_xtables_lock_does_not_add_another()
     test_watchdog_restarts()
     test_replay_install_path()
+    test_chain_rules_and_xtables_lock()
