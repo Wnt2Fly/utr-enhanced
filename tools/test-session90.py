@@ -38,6 +38,10 @@ int main(void){
  assert(!stat(S90_SECRET,&st)); assert((st.st_mode&0777)==0600); assert(st.st_size==64);
  assert(s90_credential_len==64); assert(strncmp(s90_credential,stored,3));
  snprintf(req,sizeof req,"GET / HTTP/1.1\r\nAuthorization: Basic %s\r\nX-UTR-API: 1\r\n\r\n",stored);assert(!s90_basic(req,now));
+ assert(s90_root_redirect("GET / HTTP/1.1\r\n\r\n"));
+ assert(s90_root_redirect("GET / HTTP/1.1\r\nAuthorization: Basic wrong\r\n\r\n"));
+ assert(!s90_root_redirect(req));
+ assert(!s90_root_redirect("GET /status HTTP/1.1\r\nAuthorization: Basic bad\r\nX-UTR-API: 1\r\n\r\n"));
  snprintf(req,sizeof req,"POST /login HTTP/1.1\r\nX-UTR-Action: 1\r\nX-UTR-Login: %s\r\n\r\n",stored);assert(s90_login(req,now)==-1);
  char secret[80]; f=fopen(S90_SECRET,"r");assert(f);assert(fgets(secret,sizeof secret,f));fclose(f);assert(strlen(secret)==64);
  snprintf(req,sizeof req,"GET / HTTP/1.1\r\nAuthorization: Basic %s\r\nX-UTR-API: 1\r\n\r\n",secret);assert(!s90_basic(req,now));
@@ -106,6 +110,6 @@ if(bad) {reply(ssl,"bad");} else if(!authorized(req)) {
  }
  }}''')
    subprocess.run(['python3',str(ROOT/'web/patch-gateway90.py'),str(p)],check=True)
-   s=p.read_text();self.assertIn('s90_login(req,now90)',s);self.assertNotIn('WWW-Authenticate',s)
+   s=p.read_text();self.assertIn('s90_login(req,now90)',s);self.assertIn('s90_root_redirect(req)',s);self.assertNotIn('else if(!strncmp(req,"GET / HTTP/",11))reply',s);self.assertNotIn('WWW-Authenticate',s)
    subprocess.run(['cc','-std=gnu11','-fsyntax-only',str(p)],check=True)
 if __name__=='__main__':unittest.main(verbosity=2)

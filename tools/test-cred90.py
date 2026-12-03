@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Credential split: storage projection, rollback, and mode 0600."""
 from pathlib import Path
-import subprocess, tempfile, os
+import re, subprocess, tempfile, os
 ROOT = Path(__file__).resolve().parents[1]
 
 def run(cmd, **kw):
@@ -19,6 +19,9 @@ assert 'NEW=$((NEW + $(wc -c < service.sh)))' in install
 assert 'service.sh service-v05.sh' in install
 assert 'curl-verifier.conf' in install
 assert 'Stored password verifier is not a login credential' in install
+assert "check 'stored verifier on dashboard' 401 -K curl-verifier.conf" in install
+assert "printf '%s: HTTP %s expected %s\\n'" in install
+assert not re.search(r'^check [0-9]', install, re.M)
 assert 'mode 0600 required on $f' in install
 for name in ('auth-token', 'auth-secret', 'utr.key', 'curl-auth.conf', 'persistent.tar.gz'):
     assert name in install

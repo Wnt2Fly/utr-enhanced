@@ -138,6 +138,8 @@ static int s90_sync(void){
 /* Return exact, unique header value. Reject duplicates. Never inspect body. */
 static const char *s90_header(const char *r,const char *name,int *len){const char *p=strstr(r,"\r\n"),*found=0;unsigned int k=strlen(name);*len=0;if(!p)return 0;p+=2;while(*p&&*p!='\r'){const char *e=strstr(p,"\r\n");if(!e)return 0;if((unsigned int)(e-p)>k&&p[k]==':'){unsigned int i=0;for(;i<k;i++){char c=p[i];if(c>='A'&&c<='Z')c+=32;if(c!=name[i])break;}if(i==k){if(found)return 0;const char *v=p+k+1;while(v<e&&(*v==' '||*v=='\t'))v++;const char *z=e;while(z>v&&(z[-1]==' '||z[-1]=='\t'))z--;found=v;*len=z-v;}}p=e+2;}return found;}
 static int s90_flag(const char *r,const char *name){int n;const char *v=s90_header(r,name,&n);return v&&n==1&&*v=='1';}
+/* A browser opening / is sent to the login page. An API request is rejected instead. */
+static int s90_root_redirect(const char *req){return req&&!strncmp(req,"GET / HTTP/",11)&&!s90_flag(req,"x-utr-api");}
 static int s90_digest_ok(const char *v,int n,const unsigned char dig[32]){
  unsigned char expect[32]; unsigned char diff=0;
  for(int i=0;i<32;i++){int hi=s90_hexval(s90_verifier[36+2*i]),lo=s90_hexval(s90_verifier[37+2*i]);if(hi<0||lo<0)return 0;expect[i]=(unsigned char)((hi<<4)|lo);diff|=dig[i]^expect[i];}
