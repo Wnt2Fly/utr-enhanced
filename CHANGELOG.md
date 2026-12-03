@@ -25,7 +25,7 @@ This limitation is not hardware-validated as a fix. Boot exposure is not gone. T
 
 ## Unreleased — Independent LCD recovery
 
-Hardware testing of 0.9 Public Beta 2 confirmed a defect in custom LCD crash recovery. The fix below is source and host-test only. It has not been run on the router. The Public Beta 2 hardware results later in this file are unchanged.
+Hardware testing of 0.9 Public Beta 2 confirmed a defect in custom LCD crash recovery. The Public Beta 2 hardware results later in this file are unchanged. One later run on the same development router, firmware BZ.6.6.118, is recorded below. It is a single 40-second simultaneous SIGKILL of both custom processes. It does not cover a renderer-only kill, other signals, reboot, or a repeated suite. The WAN IPv6 boot SSH window remains open (`docs/WAN-BOOT-SSH.md`).
 
 ### Confirmed defect
 
@@ -45,6 +45,16 @@ The guard is a child of the renderer session. It is the only process that was re
 - A stock request (`/tmp/utr40-display.stop`) still resumes those processes and does not restart the playlist. The continuous marker is removed only for that stock path, so a renderer-only crash can still restore the saved playlist.
 - After the native processes are running again, a remaining `/tmp/utr94-continuous` marker and a non-empty saved playlist start one `--lcd-continue` pass. No reboot and no flash write are required.
 - The ownership record and the continuous marker stay in `/tmp`. The persistent addition is one copy of `lcd-recover40.sh` plus a short call in both `service.sh` copies. Firewall and network rules are not modified.
+
+### Hardware result on BZ.6.6.118
+
+One 40-second test on the development router, firmware BZ.6.6.118. Both custom processes (`utr40-render` and `utr40-guard`) were forcibly terminated with SIGKILL.
+
+- The independent watchdog restored both suspended native LCD processes (`lcm-display` and `ulcmd`) within four seconds.
+- Continuous custom rendering restarted automatically within ten seconds, with new renderer and guard PIDs, and remained active for the rest of the 40-second test.
+- The previously confirmed simultaneous-crash recovery defect is resolved in this tested scenario.
+
+No other crash-recovery scenario was run. This result does not close the WAN IPv6 boot SSH window.
 
 ## 0.9.0-beta.2 — Security, Reliability and Hardware Validation
 
@@ -177,7 +187,7 @@ Also observed on that router:
 - The gateway build still disables stack protection and still uses the router's native TLS libraries. The 100,000 PBKDF2 iterations were not timed on the Cortex-A7.
 - The wireless helper can still expose the uplink passphrase to native child processes.
 - Native firmware initialization can still open a gap before the service applies the firewall. The sampled reboot monitor above does not close that question. The early drop runs only when the v0.5 listener loop and the guard marker are present.
-- Dedicated slow-connection, rate-limiter, and forced crash recovery tests are still outstanding. The integration script still skips native network changes, WAN ingress, and crash injection.
+- Dedicated slow-connection, rate-limiter, and broader crash-recovery tests are still outstanding. The integration script still skips native network changes, WAN ingress, and crash injection. One later 40-second simultaneous SIGKILL of both custom processes is recorded under Unreleased — Independent LCD recovery and is not part of these Beta 2 suites.
 - Fresh stock installation, trial, commit, and removal have not been validated on hardware.
 - Final reproducible release builds, signing, and packaging for this beta are outstanding. Pull request 8 did not publish a GitHub release.
 - The user-facing 0.9 Public Beta 2 labels from pull request 8, merge `1de943a`, have not undergone the complete hardware regression cycle.
