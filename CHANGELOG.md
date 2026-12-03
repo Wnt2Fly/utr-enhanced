@@ -1,5 +1,66 @@
 # Changelog
 
+## Unreleased — Stock removal backups
+
+### Physical hardware, firmware BZ.6.6.118
+
+These observations are from the development router. They are not results from `tools/test-stock90-commit.py`.
+
+The runtime was built from `36fa740`. The installer was `a788ff7`. A Beta 2 trial passed certificate-verified HTTPS, loopback authentication after the `p2$` migration, both listeners, the IPv4 and IPv6 guards, and all seven native `ip6tables.*` entries. Native IPv4 and IPv6 firewall configuration matched the sorted factory-reset baseline. Removing an earlier RC4 trial left `/tmp/utr90-removed`. The next commit exited with no message because that installer required the path to be absent. The directory was archived by hand, and `install.sh commit --confirm-flash` then exited 0. An independent `cfgmtd` readback matched that same factory-reset baseline for the native IPv4 and IPv6 firewall entries.
+
+A warm reboot and a later cold power cycle of that committed installation both kept all seven native `ip6tables.*` entries. `cfgmtd` readback again matched the factory-reset native firewall baseline. Enhanced started from cron with no manual step. The IPv4 and IPv6 guards both reported protected. The `UTR_RC3` jump was first in the IPv6 INPUT chain. Native IPv6 WAN DROP rules remained. The Enhanced IPv6 guard dropped TCP 22, 8080, and 8443 off `lo` and `br-lan`. HTTP stayed on `127.0.0.1:8080`. HTTPS stayed on `192.168.29.1:8443`. No successful WAN IPv6 SSH connection was observed on either restart. Browser authentication passed. WAN TCP checks for IPv4 and IPv6 on ports 22, 8080, and 8443 also passed. Those checks are not the boot procedure in `docs/WAN-BOOT-SSH.md`. Polling does not prove there is no arbitrarily short window. The previously recorded config loss and boot exposure were not reproduced on this clean installation. The cause of the earlier missing native IPv6 configuration was not identified. This does not resolve `REG-WAN-SSH-BOOT`.
+
+### Corrected installer, physical hardware, firmware BZ.6.6.118
+
+This run used the removal-backup installer. It is not a result from `tools/test-stock90-commit.py`.
+
+Removal of the committed Beta 2 installation exited 0. The backup directory was `/tmp/utr90-removed.GHCPIe`. Stock preflight then exited 0. A fresh trial, with no reboot between removal and trial, exited 0. Commit with that backup still present exited 0. The flash write and the installer's readback passed. The backup was still present afterward. No directory was archived by hand. All seven native `ip6tables.*` entries were preserved. The diff of the native IPv4 and IPv6 firewall configuration against the sorted factory-reset baseline was empty. Both guards reported protected. Cron startup was the expected record. The storage projection was 323231 bytes, and 343231 bytes with the reserve, inside the 400000-byte budget.
+
+The removal-backup lifecycle defect is hardware-validated as fixed on this run. An independent final flash readback passed. Native IPv4 and IPv6 firewall configuration was identical to the factory-reset baseline, and all seven native `ip6tables.*` entries were preserved. A final monitored reboot of this installation passed. Enhanced started automatically. Both guards reported protected. HTTP stayed on `127.0.0.1:8080` and HTTPS stayed on `192.168.29.1:8443`. No WAN IPv6 SSH exposure was observed on that restart. That observation is not the procedure in `docs/WAN-BOOT-SSH.md`. Polling does not prove there is no arbitrarily short window. The earlier missing native IPv6 configuration was not reproduced, and its cause is still unexplained. This does not resolve `REG-WAN-SSH-BOOT`.
+
+### Installer change
+
+`tools/stock90.sh` stored a removed installation at the fixed path `/tmp/utr90-removed`. Trial and check ignored that path. Commit and a later removal required it to be absent, and the remote test exited with no message. Each removal now creates `/tmp/utr90-removed.XXXXXX` with `mktemp -d` and moves the installation to `$backup/utr-enhanced`. Older backups, including a directory left at the old fixed path, stay where they are. Rollback moves that same directory back and restores `system.cfg` from the snapshot taken for that attempt. A refused flash write during commit restores `system.cfg` and removes the cron marker written for that attempt. Preconditions that used to fail silently now print a reason and exit non-zero. `verify_web` deletes its loopback secret file when the request finishes, and deletes the dashboard page when authentication fails.
+
+`tools/test-stock90-commit.py` simulates trial, removal, trial, removal, trial, a refused flash write, commit, flash readback, reboot, a refused removal, removal, and another trial and removal. It requires every native `iptables.*` and `ip6tables.*` line to stay unchanged. It does not open a socket and it was not run on a router.
+
+## Unreleased — Stock commit after the password-verifier migration
+
+A Beta 2 trial on the development router, firmware BZ.6.6.118, at `36fa740` started the service. Authenticated HTTPS, both listeners, both firewall guards, and all seven native `ip6tables.*` entries passed. `install.sh commit --confirm-flash` then stopped with `Bad token format`. The original `auth-token` was 72 characters of Base64. After application startup and authentication it was exactly 100 characters and no longer Base64. That is the `p2$` verifier written by `web/session90.h`. No flash commit ran, no `stock90-cron` marker was written, and the native IPv6 entries stayed in place. This note does not repeat that trial on the router.
+
+`tools/stock90.sh` `verify_web` was still sending `auth-token` as an HTTPS Basic credential. A `p2$` line is not a login credential, and the gateway rejects it. Commit verification now keeps the certificate-verified HTTPS check (unauthenticated `GET /` must return 303) and the `0.9 Beta 2` page check. The page is read on the router from `http://127.0.0.1:8080/` with `X-UTR-Auth`. The `auth-secret` file stays on the router. It is not copied to the installer, not put in the runtime package, and not sent to `192.168.29.1`. Flash readback also compares `auth-secret`. The browser password is still the private backup's `admin-password` file.
+
+`tools/browser.py`, `tools/lcd-gallery.py`, `web/utr-v90-install.sh`, and `web/utr-v90-test.sh` already build the HTTPS bearer from `UTR_ADMIN_PASSWORD` when the stored token is `s1$` or `p2$`, and they require the stored verifier to be rejected. Older `web/utr-vNN-install.sh` scripts still match the gateway they install, which treated the file as the bearer. They were not changed.
+
+`tools/test-stock90-commit.py` is a host simulation of trial, the verifier migration, a refused flash write, commit, flash readback, and reboot. It does not open a network connection and it was not run on a router. It is not a hardware result for flash, reboot, WAN isolation, or the stock installer.
+
+## Unreleased — Stock trial version check
+
+A stock trial on the development router, firmware BZ.6.6.118, started the service. The bundle was the earlier RC4 dashboard runtime plus `lcd-recover40.sh`. `verify_web` in `tools/stock90.sh` still requires the authenticated dashboard to contain `0.9 Beta 2`. The page served by that runtime still contained `9.0 release candidate RC4`, so the installer reported failure after the service was up. `verify_web` is unchanged. This change does not remove that check.
+
+The tracked dashboard title, the sidebar `Local administration · 0.9 Beta 2`, the About card, and the login footer already say `0.9 Beta 2`. That is the string the installer checks. The next trial has to use a runtime built from this tree. An exported RC4 `utr-web.gz` does not pass the check. This change does not deploy to a router and does not publish a release.
+
+Recorded on that trial before the version check failed:
+
+- Certificate-verified HTTPS returned 303 when unauthenticated.
+- Authenticated HTTPS returned 200.
+- Both firewall guards exited 0.
+- Native IPv4 and IPv6 configuration entries were unchanged.
+- All seven native `ip6tables.*` entries were still present.
+- Native and Enhanced firewall rules were both present.
+
+The earlier report of missing native IPv6 configuration was not reproduced. This note does not say that report is fixed. The next checkpoint is configuration persistence to flash and reboot. That checkpoint has not been run.
+
+`REG-WAN-SSH-BOOT` stays open. The LAN SSH listen candidate stays a candidate.
+
+### xtables lock during service startup
+
+Service startup can log `Another app is currently holding the xtables lock`. The calls that still leave iptables stderr on the service log are the legacy `UTR_V05` chain setup in `web/utr-v05-install.sh` lines 207–209: `iptables -L UTR_V05`, `iptables -I UTR_V05`, and `iptables -A UTR_V05`. `-N` and `-C` on those same lines hide stderr, so a busy lock is treated as a missing chain or a missing rule. `web/patch-v05-firewall.py` previously wrapped only the INPUT jump.
+
+Those commands run after `health09.sh --guard-only` in the same pass. `web/utr-v09-install.sh` lines 90–95 can start `health09.sh` in the background from `apply.sh`, and `tools/stock90.sh` line 95 runs `--guard-only` again while the service is up. Those paths hold the xtables lock. The chain commands do not.
+
+`v05_chain` sends the same three rules through `v05_ipt`. A lock message is retried up to five times and is not written to the service log. If the lock is still busy, the function returns without inserting. The rules stay: create `UTR_V05` when it is absent, one `br-lan` accept for `192.168.29.0/24`, one final drop, then the existing single INPUT jump. `tools/test-v05-firewall.py` is a host simulation. It is not a hardware validation of this warning.
+
 ## Unreleased — LAN SSH listen candidate
 
 `tools/ssh-lan-candidate.sh` rewrites a stock Dropbear port-22 listen from `-p 22` to `-p br-lan:22` and copies every other argument. It does not execute Dropbear, does not replace the stock binary, and does not write sshd keys or `system.ssh`. `tools/test-ssh-lan-candidate.py` is a host check. It is not a router result.

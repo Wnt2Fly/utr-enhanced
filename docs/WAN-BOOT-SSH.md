@@ -47,6 +47,14 @@ There was no pre-Dropbear control in the tree that build could have been cut fro
 
 An image last installed from `e87e1c9` has the LCD helper and the late `UTR_RC3` apply, and it does not have the marker. An image installed again from `9dc571f` or later also has the marker. Both have the same listener: native Dropbear, started by firmware init, with the management guard still waiting on minute cron. The second probe matched that behavior.
 
+## Later restarts on a clean installation
+
+A warm reboot and a cold power cycle of a clean stock installation, runtime `36fa740` and installer `a788ff7`, did not reproduce the exposure recorded above. No successful WAN IPv6 SSH connection was observed on those restarts. Polling does not prove there is no arbitrarily short window. Those restarts were not the procedure at the end of this page. They are not a hardware validation of a fix. `REG-WAN-SSH-BOOT` stays open. The cause of an earlier report of missing native IPv6 configuration was not identified on this installation.
+
+Steady-state WAN TCP checks on that installation, and a later physical run of the corrected installer, are not that procedure either. They do not close this case.
+
+A final monitored reboot of that corrected installation also passed. Enhanced started automatically. Both guards reported protected. HTTP stayed on `127.0.0.1:8080` and HTTPS stayed on `192.168.29.1:8443`. No WAN IPv6 SSH exposure was observed on that restart. An independent flash readback matched the factory-reset native IPv4 and IPv6 firewall baseline, including all seven native `ip6tables.*` entries. That reboot was not the procedure at the end of this page. It is not a hardware validation of a fix. `REG-WAN-SSH-BOOT` stays open. Polling does not prove there is no arbitrarily short window. The cause of the earlier missing native IPv6 configuration was not identified.
+
 ## Listener-level mitigation
 
 No supported persistent mechanism in this tree, or in the captured stock notes, binds native SSH to the LAN address before Dropbear starts. None was added.
