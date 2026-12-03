@@ -168,7 +168,7 @@ These are required before a downloadable release and are also absent from CI.
 
 ### Stock trial before flash
 
-Status: physical results recorded on the development router, firmware `BZ.6.6.118`. The runtime was built from `36fa740` and the installer was `a788ff7`. Those results are not the host simulation. The earlier report of missing native IPv6 configuration was not reproduced, and the cause was not identified. `REG-WAN-SSH-BOOT` stays open. Polling does not prove there is no arbitrarily short window.
+Status: physical results recorded on the development router, firmware `BZ.6.6.118`. They are not the host simulation. The earlier report of missing native IPv6 configuration was not reproduced, and the cause was not identified. `REG-WAN-SSH-BOOT` stays open. Polling does not prove there is no arbitrarily short window. An independent flash readback and a monitored reboot of the corrected-installer run are still pending.
 
 The bundle was the earlier RC4 dashboard runtime plus `lcd-recover40.sh`. The service started. `verify_web` then failed because that page still contained `9.0 release candidate RC4`. The check still requires `0.9 Beta 2`.
 
@@ -178,7 +178,11 @@ A later trial at `36fa740` passed those same checks, then `install.sh commit --c
 
 On the physical router, with the runtime built from `36fa740` and the installer at `a788ff7`, a Beta 2 trial passed certificate-verified HTTPS, loopback authentication after the `p2$` migration, both listeners, both guards, and all seven native `ip6tables.*` entries. Native firewall configuration matched the sorted factory-reset baseline. Commit then exited with no message because removal of the earlier RC4 trial had left `/tmp/utr90-removed`. That directory was archived by hand. Commit then exited 0. Independent `cfgmtd` readback matched the factory-reset native IPv4 and IPv6 firewall baseline. A warm reboot and a cold power cycle both kept the seven native `ip6tables.*` entries, started Enhanced from cron, and reported both guards protected. The `UTR_RC3` jump was first in the IPv6 INPUT chain. Native IPv6 WAN DROP rules remained. The Enhanced IPv6 guard dropped TCP 22, 8080, and 8443 off `lo` and `br-lan`. HTTP stayed on `127.0.0.1:8080` and HTTPS stayed on `192.168.29.1:8443`. No successful WAN IPv6 SSH connection was observed on either restart. That is not the procedure in `docs/WAN-BOOT-SSH.md`. It does not resolve `REG-WAN-SSH-BOOT`.
 
-`tools/test-stock90-commit.py` is a separate host simulation of trial, removal, commit, rollback, flash readback, and reboot. It does not contact a router. The installer change that stops requiring `/tmp/utr90-removed` to be absent was not on the device for the results above. Still open on hardware: browser authentication after reboot, a broader WAN port regression, and one lifecycle run of the corrected installer with no manual archive.
+On that same `a788ff7` installation, browser authentication passed, and WAN TCP checks for IPv4 and IPv6 on ports 22, 8080, and 8443 passed. Those checks are not the procedure in `docs/WAN-BOOT-SSH.md`.
+
+The corrected installer was then run on the same router, firmware `BZ.6.6.118`. This is a physical result, not `tools/test-stock90-commit.py`. Removal of the committed Beta 2 installation exited 0 and left `/tmp/utr90-removed.GHCPIe`. Stock preflight exited 0. A fresh trial with no reboot exited 0. Commit with that backup still present exited 0. The flash write and the installer's readback passed, and the backup remained. No directory was archived by hand. All seven native `ip6tables.*` entries were preserved. The diff of the native IPv4 and IPv6 firewall configuration against the sorted factory-reset baseline was empty. Both guards reported protected. Cron startup was the expected record. The storage projection was 323231 bytes, and 343231 bytes with the reserve, inside the 400000-byte budget. The removal-backup lifecycle defect is hardware-validated as fixed on this run. A final independent flash readback and a monitored reboot of this installation are still pending.
+
+`tools/test-stock90-commit.py` remains a separate host simulation. It does not contact a router.
 
 Still required before a downloadable release, and also absent from CI:
 

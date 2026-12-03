@@ -51,6 +51,8 @@ An image last installed from `e87e1c9` has the LCD helper and the late `UTR_RC3`
 
 A warm reboot and a cold power cycle of a clean stock installation, runtime `36fa740` and installer `a788ff7`, did not reproduce the exposure recorded above. No successful WAN IPv6 SSH connection was observed on those restarts. Polling does not prove there is no arbitrarily short window. Those restarts were not the procedure at the end of this page. They are not a hardware validation of a fix. `REG-WAN-SSH-BOOT` stays open. The cause of an earlier report of missing native IPv6 configuration was not identified on this installation.
 
+Steady-state WAN TCP checks on that installation, and a later physical run of the corrected installer, are not that procedure either. They do not close this case.
+
 ## Listener-level mitigation
 
 No supported persistent mechanism in this tree, or in the captured stock notes, binds native SSH to the LAN address before Dropbear starts. None was added.
