@@ -292,6 +292,9 @@ cmd = pos[1]
 with (fake / 'sim' / 'ssh.log').open('a') as fh:
     fh.write(cmd.replace('\n', ' | ')[:500] + '\n')
 data = b'' if sys.stdin.isatty() else sys.stdin.buffer.read()
+# id -u and the chroot need a user and mount namespace. Ubuntu denies the
+# uid_map write until kernel.apparmor_restrict_unprivileged_userns=0.
+# The host-tests job clears that sysctl. Do not replace this with the host root.
 proc = subprocess.run(
     ['unshare', '--user', '--map-root-user', '--mount', 'bash', str(fake / 'sim' / 'enter.sh'), str(fake), cmd],
     input=data)
