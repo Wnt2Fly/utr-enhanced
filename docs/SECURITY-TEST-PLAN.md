@@ -168,13 +168,17 @@ These are required before a downloadable release and are also absent from CI.
 
 ### Stock trial before flash
 
-Status: service start recorded on the development router, firmware `BZ.6.6.118`. Flash persistence and reboot were not run. The earlier report of missing native IPv6 configuration was not reproduced on this trial, and this note does not say that report is fixed. `REG-WAN-SSH-BOOT` stays open.
+Status: physical results recorded on the development router, firmware `BZ.6.6.118`. The runtime was built from `36fa740` and the installer was `a788ff7`. Those results are not the host simulation. The earlier report of missing native IPv6 configuration was not reproduced, and the cause was not identified. `REG-WAN-SSH-BOOT` stays open. Polling does not prove there is no arbitrarily short window.
 
 The bundle was the earlier RC4 dashboard runtime plus `lcd-recover40.sh`. The service started. `verify_web` then failed because that page still contained `9.0 release candidate RC4`. The check still requires `0.9 Beta 2`.
 
 Recorded before that failure: certificate-verified HTTPS returned 303 when unauthenticated, authenticated HTTPS returned 200, both firewall guards exited 0, native IPv4 and IPv6 configuration entries were unchanged, all seven native `ip6tables.*` entries were still present, and native and Enhanced firewall rules were both present.
 
-A later trial at `36fa740` passed those same checks, then `install.sh commit --confirm-flash` stopped with `Bad token format` because `auth-token` had become the `p2$` verifier. No flash write ran. `tools/test-stock90-commit.py` simulates trial, that migration, commit verification, flash readback, and reboot on the host. It does not contact a router. The development router was not used again for this fix. Flash persistence and reboot on hardware remain open. The next checkpoint is still configuration persistence to flash and reboot.
+A later trial at `36fa740` passed those same checks, then `install.sh commit --confirm-flash` stopped with `Bad token format` because `auth-token` had become the `p2$` verifier. No flash write ran on that attempt.
+
+On the physical router, with the runtime built from `36fa740` and the installer at `a788ff7`, a Beta 2 trial passed certificate-verified HTTPS, loopback authentication after the `p2$` migration, both listeners, both guards, and all seven native `ip6tables.*` entries. Native firewall configuration matched the sorted factory-reset baseline. Commit then exited with no message because removal of the earlier RC4 trial had left `/tmp/utr90-removed`. That directory was archived by hand. Commit then exited 0. Independent `cfgmtd` readback matched the factory-reset native IPv4 and IPv6 firewall baseline. A warm reboot and a cold power cycle both kept the seven native `ip6tables.*` entries, started Enhanced from cron, and reported both guards protected. The `UTR_RC3` jump was first in the IPv6 INPUT chain. Native IPv6 WAN DROP rules remained. The Enhanced IPv6 guard dropped TCP 22, 8080, and 8443 off `lo` and `br-lan`. HTTP stayed on `127.0.0.1:8080` and HTTPS stayed on `192.168.29.1:8443`. No successful WAN IPv6 SSH connection was observed on either restart. That is not the procedure in `docs/WAN-BOOT-SSH.md`. It does not resolve `REG-WAN-SSH-BOOT`.
+
+`tools/test-stock90-commit.py` is a separate host simulation of trial, removal, commit, rollback, flash readback, and reboot. It does not contact a router. The installer change that stops requiring `/tmp/utr90-removed` to be absent was not on the device for the results above. Still open on hardware: browser authentication after reboot, a broader WAN port regression, and one lifecycle run of the corrected installer with no manual archive.
 
 Still required before a downloadable release, and also absent from CI:
 

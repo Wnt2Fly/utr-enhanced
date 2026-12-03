@@ -8,18 +8,22 @@ import base64
 import binascii
 import gzip
 import os
+import re
 import shutil
 import stat
 import subprocess
 import sys
 import tempfile
+import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 PAGE = b'<!doctype html><title>UTR Enhanced 0.9 Beta 2</title>\n'
 P2 = ('p2$' + ('ab' * 16) + '$' + ('cd' * 32)).encode()
 SECRET = b'11' * 32
+V4 = [f'iptables.{i}.rule=native-v4-{i}' for i in range(1, 8)]
 V6 = [f'ip6tables.{i}.rule=native-{i}' for i in range(1, 8)]
+NATIVE = tuple(V4 + V6)
 HISTORICAL_VERIFIERS = {
     'test-session90.py',
     'browser.py',
@@ -66,6 +70,9 @@ def audit_credential_consumers():
             if 'auth-token' in text and 'Authorization: Basic' in text:
                 offenders.append(str(path.relative_to(ROOT)))
     require(not offenders, 'auth-token is still a Basic credential in ' + ', '.join(offenders))
+    require('test ! -e /tmp/utr90-removed' not in stock, 'a fixed removal path is still a precondition')
+    require('mktemp -d /tmp/utr90-removed.XXXXXX' in stock, 'removal backups are not unique')
+    require('mv /tmp/utr90-removed ' not in stock, 'rollback still uses the fixed removal path')
 
 
 CURL_PY = r'''#!/usr/bin/python3
@@ -218,9 +225,16 @@ def cfgmtd():
         shutil.copy2(src, flash / 'system.cfg')
         return
     if mode == '-r':
+        source = flash if (flash / 'system.cfg').is_file() else root / 'sim' / 'factory'
+        if not (source / 'system.cfg').is_file():
+            sys.stderr.write('no flash image\n')
+            sys.exit(1)
         dest = Path(prefix)
-        shutil.copytree(flash / 'persistent', dest / 'persistent')
-        shutil.copy2(flash / 'system.cfg', src)
+        persisted = dest / 'persistent'
+        if persisted.exists():
+            shutil.rmtree(persisted)
+        shutil.copytree(source / 'persistent', persisted)
+        shutil.copy2(source / 'system.cfg', src)
         return
     sys.exit(2)
 
@@ -248,6 +262,12 @@ elif name == 'ethtool':
     print('generic-receive-offload: off')
 elif name in ('iptables', 'ip6tables'):
     sys.exit(1)
+elif name == 'killall':
+    if any(arg in ('utr-web', 'utr-gateway-lan') for arg in sys.argv[1:]):
+        stamp = root / 'sim' / 'listeners-up'
+        if stamp.exists():
+            stamp.unlink()
+    sys.exit(0)
 else:
     sys.stderr.write('unexpected router command %s\n' % name)
     sys.exit(2)
@@ -298,7 +318,7 @@ data = b'' if sys.stdin.isatty() else sys.stdin.buffer.read()
 proc = subprocess.run(
     ['unshare', '--user', '--map-root-user', '--mount', 'bash', str(fake / 'sim' / 'enter.sh'), str(fake), cmd],
     input=data)
-if 'nohup' in cmd and 'service.sh' in cmd and proc.returncode == 0:
+if proc.returncode == 0 and cmd.lstrip().startswith('nohup '):
     stamp = fake / 'sim' / 'listeners-up'
     for _ in range(50):
         if stamp.exists():
@@ -397,7 +417,7 @@ def prepare_fake(fake):
     (fake / 'etc/passwd').write_text('root:x:0:0:root:/root:/bin/bash\n')
     (fake / 'etc/group').write_text('root:x:0:\n')
     (fake / 'etc/nsswitch.conf').write_text('passwd: files\ngroup: files\n')
-    cfg = 'cron.status=disabled\n' + '\n'.join(V6) + '\n'
+    cfg = 'cron.status=disabled\n' + '\n'.join(V4 + V6) + '\n'
     (fake / 'tmp/system.cfg').write_text(cfg)
     api = fake / 'usr/etc/utr_api.sh'
     api.write_text('#!/bin/sh\nexit 0\n')
@@ -407,9 +427,12 @@ def prepare_fake(fake):
     mock = fake / 'opt/mock/bin'
     write_exec(mock / 'curl', CURL_PY)
     write_exec(mock / 'router.py', ROUTER_PY)
-    for name in ('iptables', 'ip6tables', 'netstat', 'pidof', 'ip', 'iwpriv', 'ethtool', 'cfgmtd'):
+    for name in ('iptables', 'ip6tables', 'netstat', 'pidof', 'ip', 'iwpriv', 'ethtool', 'cfgmtd', 'killall'):
         (mock / name).symlink_to('router.py')
     write_exec(fake / 'sim/enter.sh', ENTER_SH)
+    factory = fake / 'sim' / 'factory'
+    shutil.copytree(fake / 'etc/persistent', factory / 'persistent')
+    shutil.copy2(fake / 'tmp/system.cfg', factory / 'system.cfg')
 
 
 def host_bin(fake, directory):
@@ -454,9 +477,79 @@ def secret_leaks(fake, home, secret):
     return None
 
 
+def native_of(text):
+    return tuple(ln for ln in text.splitlines() if ln.startswith(('iptables.', 'ip6tables.')))
+
+
+def require_native(text, label):
+    found = native_of(text)
+    require(found == NATIVE, '%s changed native firewall entries: %s' % (label, found))
+
+
+def backup_dirs(fake):
+    return sorted(p for p in (fake / 'tmp').iterdir() if p.is_dir() and (p.name == 'utr90-removed' or p.name.startswith('utr90-removed.')))
+
+
+def require_sentinels(fake):
+    require((fake / 'tmp/utr90-removed/utr-enhanced/sentinel').read_text() == 'rc4-removal\n', 'stale removal backup was modified')
+    require((fake / 'tmp/utr90-removed.previous/utr-enhanced/sentinel').read_text() == 'older-removal\n', 'older removal backup was modified')
+
+
+def auth_temps(fake):
+    return [p.name for p in (fake / 'tmp').iterdir() if p.name.startswith(('utr90-loop', 'utr90-page'))]
+
+
+def wait_listeners(fake, present, seconds=3):
+    stamp = fake / 'sim/listeners-up'
+    deadline = time.time() + seconds
+    while time.time() < deadline:
+        if stamp.is_file() == present:
+            return
+        time.sleep(0.05)
+    require(stamp.is_file() == present, 'listeners were %s' % ('down' if present else 'still up'))
+
+
+def assert_migrated(fake, home):
+    token = (fake / 'etc/persistent/utr-enhanced/v05/auth-token').read_bytes()
+    legacy = (fake / 'sim/legacy-token').read_bytes()
+    secret_path = fake / 'etc/persistent/utr-enhanced/v05/auth-secret'
+    backups = list((home / 'utr-private-backups').glob('stock90-*'))
+    require(backups, 'expected a private backup')
+    pw = (backups[-1] / 'admin-password').read_text().strip()
+    require(base64.b64decode(legacy, validate=True) == b'admin:' + pw.encode(), 'legacy bearer does not match the backup password')
+    require(len(legacy) == 72, 'legacy bearer was %s bytes' % len(legacy))
+    require(token == P2, 'auth-token was not migrated to the p2$ verifier')
+    try:
+        base64.b64decode(token, validate=True)
+    except binascii.Error:
+        pass
+    else:
+        raise SystemExit('migrated verifier still decodes as Base64')
+    require(secret_path.read_bytes() == SECRET, 'loopback secret was not created')
+    require(stat.S_IMODE(secret_path.stat().st_mode) == 0o600, 'auth-secret mode is not 0600')
+    require(stat.S_IMODE((fake / 'etc/persistent/utr-enhanced/v05/auth-token').stat().st_mode) == 0o600, 'auth-token mode is not 0600')
+    require(secret_leaks(fake, home, SECRET) is None, 'auth-secret left the router filesystem')
+    require('auth-secret' not in (fake / 'sim/scp.log').read_text(), 'scp copied auth-secret')
+    require(auth_temps(fake) == [], 'auth material or dashboard output was left in /tmp: %s' % auth_temps(fake))
+    return token
+
+
 def main():
     audit_credential_consumers()
-    require(len(P2) == 100 and len(SECRET) == 64, 'fixture lengths drifted')
+    require(len(P2) == 100 and len(SECRET) == 64 and len(NATIVE) == 14, 'fixture lengths drifted')
+    sample = 'cron.status=disabled\n' + '\n'.join(NATIVE) + '\nradio.hide24=0\n'
+    with tempfile.TemporaryDirectory() as scratch:
+        src = Path(scratch) / 'in'
+        dst = Path(scratch) / 'out'
+        src.write_text(sample)
+        subprocess.run([sys.executable, str(ROOT / 'tools/stock-config90.py'), 'add', str(src), str(dst)], check=True, capture_output=True, text=True)
+        added = dst.read_text()
+        require_native(added, 'stock-config90 add')
+        slot = 'disabled'
+        src.write_text(added)
+        subprocess.run([sys.executable, str(ROOT / 'tools/stock-config90.py'), 'remove', str(src), str(dst), slot], check=True, capture_output=True, text=True)
+        require_native(dst.read_text(), 'stock-config90 remove')
+        require('radio.hide24=0' in dst.read_text(), 'stock-config90 dropped a non-cron line')
     with tempfile.TemporaryDirectory() as raw:
         work = Path(raw)
         fake = work / 'router'
@@ -469,44 +562,59 @@ def main():
         env = host_bin(fake, bins)
         install = str(ROOT / 'install.sh')
         original_cfg = (fake / 'tmp/system.cfg').read_bytes()
+        stale = fake / 'tmp/utr90-removed/utr-enhanced'
+        stale.mkdir(parents=True)
+        (stale / 'sentinel').write_text('rc4-removal\n')
+        older = fake / 'tmp/utr90-removed.previous/utr-enhanced'
+        older.mkdir(parents=True)
+        (older / 'sentinel').write_text('older-removal\n')
+        home = Path(env['HOME'])
         run([install, 'check'], env)
+        unowned = run([install, 'remove', '--confirm-remove'], env, check=False)
+        require(unowned.returncode != 0 and 'does not own' in unowned.stderr, unowned.stderr)
+        require_sentinels(fake)
         run([install, 'trial', str(bundle), '--confirm-stock'], env)
-        token = (fake / 'etc/persistent/utr-enhanced/v05/auth-token').read_bytes()
-        legacy = (fake / 'sim/legacy-token').read_bytes()
-        secret_path = fake / 'etc/persistent/utr-enhanced/v05/auth-secret'
-        backups = list((Path(env['HOME']) / 'utr-private-backups').glob('stock90-*'))
-        require(len(backups) == 1, 'expected one private backup')
-        pw = (backups[0] / 'admin-password').read_text().strip()
-        require(base64.b64decode(legacy, validate=True) == b'admin:' + pw.encode(), 'legacy bearer does not match the backup password')
-        require(len(legacy) == 72, 'legacy bearer was %s bytes' % len(legacy))
-        require(token == P2, 'auth-token was not migrated to the p2$ verifier')
-        try:
-            base64.b64decode(token, validate=True)
-        except binascii.Error:
-            pass
-        else:
-            raise SystemExit('migrated verifier still decodes as Base64')
-        require(secret_path.read_bytes() == SECRET, 'loopback secret was not created')
-        require(stat.S_IMODE(secret_path.stat().st_mode) == 0o600, 'auth-secret mode is not 0600')
-        require(stat.S_IMODE((fake / 'etc/persistent/utr-enhanced/v05/auth-token').stat().st_mode) == 0o600, 'auth-token mode is not 0600')
+        assert_migrated(fake, home)
         require(not (fake / 'sim/flash').exists(), 'trial wrote flash')
         require(not (fake / 'etc/persistent/utr-enhanced/stock90-cron').exists(), 'trial wrote the cron marker')
-        require(secret_leaks(fake, Path(env['HOME']), SECRET) is None, 'auth-secret left the router filesystem')
-        require('auth-secret' not in (fake / 'sim/scp.log').read_text(), 'scp copied auth-secret')
+        require_native((fake / 'tmp/system.cfg').read_text(), 'trial')
+        require((fake / 'tmp/system.cfg').read_bytes() == original_cfg, 'trial rewrote system.cfg')
+        require_sentinels(fake)
+        blocked = run([install, 'check'], env, check=False)
+        require(blocked.returncode != 0 and 'Stock check failed' in blocked.stderr, blocked.stderr)
+        # trial, remove, trial, remove, then a third trial. No reboot between them.
+        for expected in (1, 2):
+            removed = run([install, 'remove', '--confirm-remove'], env)
+            require('PASS listeners removed' in removed.stdout, removed.stderr)
+            require(not (fake / 'etc/persistent/utr-enhanced').exists(), 'removal left the application directory')
+            wait_listeners(fake, False)
+            require(not (fake / 'sim/flash').exists(), 'uncommitted removal wrote flash')
+            require_native((fake / 'tmp/system.cfg').read_text(), 'removal %s' % expected)
+            require_sentinels(fake)
+            fresh = [p for p in backup_dirs(fake) if p.name not in ('utr90-removed', 'utr90-removed.previous')]
+            require(len(fresh) == expected, 'expected %s new removal backups, found %s' % (expected, [p.name for p in fresh]))
+            require((fresh[-1] / 'utr-enhanced/stock90-owner').is_file(), 'new backup does not hold the removed installation')
+            checked = run([install, 'check'], env)
+            require('PASS stock preflight' in checked.stdout, checked.stderr)
+            run([install, 'trial', str(bundle), '--confirm-stock'], env)
+            require(auth_temps(fake) == [], 'verify_web left auth or dashboard files after trial')
+            require_native((fake / 'tmp/system.cfg').read_text(), 'later trial')
+            require_sentinels(fake)
+        token = (fake / 'etc/persistent/utr-enhanced/v05/auth-token').read_bytes()
         (fake / 'sim/fail-write').write_text('1\n')
         refused = run([install, 'commit', '--confirm-flash'], env, check=False)
         require(refused.returncode != 0, 'refused flash write still exited 0')
+        require('Flash write failed' in refused.stderr, refused.stderr)
         require('Bad token format' not in refused.stdout + refused.stderr, 'commit still rejects the verifier')
         require('Loopback dashboard authentication failed' not in refused.stdout + refused.stderr, refused.stderr)
         require('PASS certificate-verified HTTPS, loopback dashboard, and listener bindings' in refused.stdout, 'refused commit did not verify the dashboard')
         require('PASS flash readback' not in refused.stdout, 'failed cfgmtd still reported readback')
         require((fake / 'tmp/system.cfg').read_bytes() == original_cfg, 'failed cfgmtd left the new system.cfg in place')
         require(not (fake / 'sim/flash').exists(), 'failed cfgmtd kept a flash snapshot')
-        # The installer records the previous cron state before cfgmtd. A refused
-        # write leaves that marker. Remove it so the next commit is a clean one.
-        cron = fake / 'etc/persistent/utr-enhanced/stock90-cron'
-        require(cron.is_file(), 'refused commit did not record the previous cron state')
-        cron.unlink()
+        require(not (fake / 'etc/persistent/utr-enhanced/stock90-cron').exists(), 'failed commit left the cron marker')
+        require((fake / 'sim/listeners-up').is_file(), 'failed commit stopped the service')
+        require_sentinels(fake)
+        require(auth_temps(fake) == [], 'failed commit left auth or dashboard files')
         (fake / 'sim/fail-write').unlink()
         committed = run([install, 'commit', '--confirm-flash'], env)
         require('PASS flash readback' in committed.stdout, 'commit did not read flash back')
@@ -514,9 +622,10 @@ def main():
         flash_secret = (fake / 'sim/flash/persistent/utr-enhanced/v05/auth-secret').read_bytes()
         require(flash_token == token and flash_secret == SECRET, 'flash readback bytes differ from the live verifier or secret')
         flashed_cfg = (fake / 'sim/flash/system.cfg').read_text()
-        for line in V6:
-            require(line in flashed_cfg, 'native ip6tables entry missing after commit: ' + line)
+        require_native(flashed_cfg, 'flash readback')
+        require_native((fake / 'tmp/system.cfg').read_text(), 'commit')
         require('cron.1.job.1.cmd=/etc/persistent/utr-enhanced/service.sh' in flashed_cfg, 'cron command missing from flash')
+        require_sentinels(fake)
         writes = (fake / 'sim/cfgmtd.log').read_text().count('-w')
         # Reboot restores the flashed tree and drops runtime listeners.
         stamp = fake / 'sim/listeners-up'
@@ -535,8 +644,10 @@ def main():
         require(stamp.exists(), 'service.sh did not restart listeners after reboot')
         require((live / 'utr-enhanced/v05/auth-token').read_bytes() == P2, 'reboot did not restore the verifier')
         require((live / 'utr-enhanced/v05/auth-secret').read_bytes() == SECRET, 'reboot did not restore auth-secret')
+        require_native((fake / 'tmp/system.cfg').read_text(), 'reboot')
         again = run([install, 'commit', '--confirm-flash'], env, check=False)
         require(again.returncode != 0, 'second commit ignored the existing cron marker')
+        require('Commit refused' in again.stderr and 'stock90-cron' in again.stderr, again.stderr)
         require('PASS certificate-verified HTTPS, loopback dashboard, and listener bindings' in again.stdout, 'post-reboot verification failed')
         require('Bad token format' not in again.stdout + again.stderr, 'post-reboot verification rejected the verifier')
         require('PASS flash readback' not in again.stdout, 'second commit wrote flash again')
@@ -545,7 +656,7 @@ def main():
         require('lan authorization' not in curl_log, 'installer sent Authorization to the LAN listener')
         require('lan secret' not in curl_log, 'installer sent auth-secret to the LAN listener')
         require('loop verifier' not in curl_log and 'loop reject' not in curl_log, 'loopback auth was rejected during the install')
-        require(curl_log.count('lan 303') >= 3 and curl_log.count('loop ok') >= 3, curl_log)
+        require(curl_log.count('lan 303') >= 6 and curl_log.count('loop ok') >= 6, curl_log)
         # Negative: the verifier and a wrong secret are not the loopback credential.
         curl = str(fake / 'opt/mock/bin/curl')
         neg = os.environ.copy()
@@ -568,19 +679,60 @@ def main():
         require(proc.stdout.strip() == '200' and b'0.9 Beta 2' in body.read_bytes(), 'valid loopback secret did not return the dashboard')
         proc = subprocess.run([curl, '-H', 'X-UTR-Auth: ' + SECRET.decode(), '-o', '/dev/null', '-w', '%{http_code}', 'https://192.168.29.1:8443/'], env=neg, text=True, capture_output=True, check=True)
         require(proc.stdout.strip() == '401', 'auth-secret was accepted on the LAN listener')
+        secret_path = fake / 'etc/persistent/utr-enhanced/v05/auth-secret'
         secret_path.rename(secret_path.with_name('auth-secret.aside'))
         remote = stock_loopback()
         missing = run([bins / 'ssh', '-T', 'utr', remote], env, check=False)
         require(missing.returncode != 0, 'missing auth-secret still authenticated')
+        require(auth_temps(fake) == [], 'failed loopback auth left secret or dashboard files')
         secret_path.with_name('auth-secret.aside').rename(secret_path)
-        require(secret_leaks(fake, Path(env['HOME']), SECRET) is None, 'negative checks left auth-secret outside the router files')
-    print('PASS simulated stock trial, verifier migration, commit, flash readback, and reboot')
+        require(secret_leaks(fake, home, SECRET) is None, 'negative checks left auth-secret outside the router files')
+        (fake / 'etc/persistent/utr-enhanced/txn-marker').write_text('this-transaction\n')
+        flash_before = (fake / 'sim/flash/system.cfg').read_bytes()
+        cfg_before = (fake / 'tmp/system.cfg').read_bytes()
+        (fake / 'sim/fail-write').write_text('1\n')
+        failed_remove = run([install, 'remove', '--confirm-remove'], env, check=False)
+        require(failed_remove.returncode != 0, 'refused removal still exited 0')
+        match = re.search(r'/tmp/utr90-removed\.[A-Za-z0-9]+', failed_remove.stderr)
+        require(match, failed_remove.stderr)
+        used = match.group(0)
+        require('Restored this installation from %s/utr-enhanced' % used in failed_remove.stderr, failed_remove.stderr)
+        backup = fake / used.lstrip('/')
+        require(backup.is_dir(), 'rollback deleted the transaction backup')
+        require(not (backup / 'utr-enhanced').exists(), 'rollback left the installation in the backup')
+        require((fake / 'etc/persistent/utr-enhanced/txn-marker').read_text() == 'this-transaction\n', 'rollback restored a different tree')
+        require((fake / 'etc/persistent/utr-enhanced/service.sh').is_file(), 'rollback did not restore service.sh')
+        require(not (fake / 'etc/persistent/utr-enhanced/service.sh.disabled').exists(), 'rollback left the service disabled')
+        wait_listeners(fake, True)
+        require((fake / 'tmp/system.cfg').read_bytes() == cfg_before, 'rollback restored the wrong system.cfg')
+        require((fake / 'sim/flash/system.cfg').read_bytes() == flash_before, 'refused removal changed flash')
+        require_native((fake / 'tmp/system.cfg').read_text(), 'failed removal')
+        (fake / 'sim/fail-write').unlink()
+        finished = run([install, 'remove', '--confirm-remove'], env)
+        require('PASS listeners removed' in finished.stdout, finished.stderr)
+        require(not (fake / 'etc/persistent/utr-enhanced').exists(), 'committed removal left the application directory')
+        wait_listeners(fake, False)
+        require(not (fake / 'sim/flash/persistent/utr-enhanced').exists(), 'flash still contains the application')
+        require_native((fake / 'sim/flash/system.cfg').read_text(), 'removal flash readback')
+        require_native((fake / 'tmp/system.cfg').read_text(), 'removal')
+        require('/etc/persistent/utr-enhanced/service.sh' not in (fake / 'sim/flash/system.cfg').read_text(), 'removal left the service command in flash')
+        held = [p for p in backup_dirs(fake) if (p / 'utr-enhanced/txn-marker').is_file()]
+        require(len(held) == 1, 'committed removal did not keep the archived installation')
+        checked = run([install, 'check'], env)
+        require('PASS stock preflight' in checked.stdout, checked.stderr)
+        run([install, 'trial', str(bundle), '--confirm-stock'], env)
+        run([install, 'remove', '--confirm-remove'], env)
+        wait_listeners(fake, False)
+        require(not (fake / 'etc/persistent/utr-enhanced').exists(), 'post-commit trial removal left the directory')
+        require_native((fake / 'tmp/system.cfg').read_text(), 'post-commit trial removal')
+        require(not (fake / 'sim/flash/persistent/utr-enhanced').exists(), 'post-commit trial removal wrote the application to flash')
+    print('PASS simulated stock trial, removal, commit, rollback, flash readback, and reboot')
 
 
 def stock_loopback():
     text = (ROOT / 'tools/stock90.sh').read_text()
-    start = text.index("code=$(r 'set -euo pipefail\n")
-    body = text[start + len("code=$(r '"):]
+    start = text.index("result=$(r 'set -euo pipefail\n")
+    body = text[start + len("result=$(r '"):]
     end = body.index("\n') || fail 'Loopback dashboard authentication failed'")
     return body[:end]
 
