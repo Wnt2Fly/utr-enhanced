@@ -1292,14 +1292,14 @@ echo 'Applying management protection'
 r '/bin/sh /etc/persistent/utr-enhanced/v05/health09.sh --guard-only'
 echo 'Verifying management protection'
 r '/bin/sh /etc/persistent/utr-enhanced/v05/health09.sh --guard-check'
-check(){ local code expected=$1; shift; code=$("${C[@]}" -o response.txt -w '%{http_code}' "$@"); echo "HTTP $code expected $expected"; test "$code" = "$expected"; }
-check 303 "$URL/"
-check 200 "$URL/login"
+check(){ local name=$1 expected=$2 code; shift 2; code=$("${C[@]}" -o response.txt -w '%{http_code}' "$@"); printf '%s: HTTP %s expected %s\n' "$name" "$code" "$expected"; test "$code" = "$expected"; }
+check 'unauthenticated dashboard' 303 "$URL/"
+check 'login page' 200 "$URL/login"
 grep -q 'id="login90"' response.txt
-check 303 -u admin:incorrect "$URL/"
-check 401 -H 'X-UTR-API: 1' -u admin:incorrect "$URL/status"
-check 401 -X POST -H 'X-UTR-Action: 1' -H 'X-UTR-Login: bad' "$URL/login"
-check 204 -K curl-login.conf -X POST -c cookie90 "$URL/login"
+check 'wrong password without API header' 303 -u admin:incorrect "$URL/"
+check 'wrong password API status' 401 -H 'X-UTR-API: 1' -u admin:incorrect "$URL/status"
+check 'rejected login' 401 -X POST -H 'X-UTR-Action: 1' -H 'X-UTR-Login: bad' "$URL/login"
+check 'password login' 204 -K curl-login.conf -X POST -c cookie90 "$URL/login"
 VERIFIER=$(r 'cat /etc/persistent/utr-enhanced/v05/auth-token')
 [[ "$VERIFIER" =~ ^p2\$[0-9a-f]{32}\$[0-9a-f]{64}$ ]] || { echo 'Password verifier was not stored'; exit 1; }
 printf 'header = "Authorization: Basic %s"\nheader = "X-UTR-API: 1"\n' "$VERIFIER" > curl-verifier.conf
@@ -1307,16 +1307,16 @@ printf 'header = "X-UTR-Login: %s"\nheader = "X-UTR-Action: 1"\n' "$VERIFIER" > 
 chmod 600 curl-verifier.conf curl-verifier-login.conf
 mode600 curl-verifier.conf && mode600 curl-verifier-login.conf || { echo 'Temporary credential file is not mode 0600'; exit 1; }
 unset VERIFIER
-check 401 -K curl-verifier.conf "$URL/"
-check 401 -X POST -K curl-verifier-login.conf "$URL/login"
+check 'stored verifier on dashboard' 401 -K curl-verifier.conf "$URL/"
+check 'stored verifier login' 401 -X POST -K curl-verifier-login.conf "$URL/login"
 rm -f curl-verifier.conf curl-verifier-login.conf
 r 'B=/etc/persistent/utr-enhanced/v05; for f in auth-token auth-secret utr.key; do m=$(stat -c %a "$B/$f"); [ "$m" = 600 ] || { echo "mode 0600 required on $f"; exit 1; }; done'
-check 200 -b cookie90 "$URL/"
-check 200 -b cookie90 "$URL/status"
-check 204 -b cookie90 -X POST -H 'X-UTR-Action: 1' "$URL/logout"
-check 401 -b cookie90 "$URL/status"
+check 'session dashboard' 200 -b cookie90 "$URL/"
+check 'session status' 200 -b cookie90 "$URL/status"
+check 'logout' 204 -b cookie90 -X POST -H 'X-UTR-Action: 1' "$URL/logout"
+check 'revoked session status' 401 -b cookie90 "$URL/status"
 rm -f cookie90 curl-login.conf
-check 200 -K curl-auth.conf "$URL/"
+check 'basic auth dashboard' 200 -K curl-auth.conf "$URL/"
 grep -q '9.0 release candidate RC4' response.txt; grep -q 'lcdForm' response.txt
 # Retry read-only status collection without weakening required sections.
 status_ready=0
@@ -1335,23 +1335,23 @@ for ((attempt=1;attempt<=5;attempt++)); do
 done
 if (( ! status_ready )); then echo 'ERROR: status validation failed' >&2; false; fi
 echo 'PASS all six required status sections'
-check 401 "$URL/screen40"
-check 200 -K curl-auth.conf "$URL/screen40"
+check 'unauthenticated screen' 401 "$URL/screen40"
+check 'authenticated screen' 200 -K curl-auth.conf "$URL/screen40"
 [ "$(wc -c < response.txt)" -eq 64800 ]
-check 200 -K curl-auth.conf "$URL/lcm40"
+check 'authenticated lcm' 200 -K curl-auth.conf "$URL/lcm40"
 python3 -c 'import json; assert isinstance(json.load(open("response.txt"))["brightness"],int)'
-check 404 -K curl-auth.conf -X POST "$URL/action/screen40-cycle"
-check 400 -K curl-auth.conf -X POST -H 'X-UTR-Action: 1' --data-binary $'9:6\n' "$URL/action/playlist40"
-check 400 -K curl-auth.conf -X POST -H 'X-UTR-Action: 1' --data-binary $'A\n9:6\n' "$URL/action/playlist40"
-check 400 -K curl-auth.conf -X POST -H 'X-UTR-Action: 1' --data-binary $'password\nshort\n' "$URL/action/device30"
-check 400 -K curl-auth.conf -X POST -H 'X-UTR-Action: 1' --data-binary $'alias\ninvalid\nTest\n' "$URL/action/device30"
-check 400 -K curl-auth.conf -X POST -H 'X-UTR-Action: 1' --data-binary $'alias\n02:00:00:00:00:01\nBad;Name\n' "$URL/action/device30"
+check 'screen cycle without action header' 404 -K curl-auth.conf -X POST "$URL/action/screen40-cycle"
+check 'playlist too short' 400 -K curl-auth.conf -X POST -H 'X-UTR-Action: 1' --data-binary $'9:6\n' "$URL/action/playlist40"
+check 'playlist bad row' 400 -K curl-auth.conf -X POST -H 'X-UTR-Action: 1' --data-binary $'A\n9:6\n' "$URL/action/playlist40"
+check 'short device password' 400 -K curl-auth.conf -X POST -H 'X-UTR-Action: 1' --data-binary $'password\nshort\n' "$URL/action/device30"
+check 'invalid alias address' 400 -K curl-auth.conf -X POST -H 'X-UTR-Action: 1' --data-binary $'alias\ninvalid\nTest\n' "$URL/action/device30"
+check 'alias name rejected' 400 -K curl-auth.conf -X POST -H 'X-UTR-Action: 1' --data-binary $'alias\n02:00:00:00:00:01\nBad;Name\n' "$URL/action/device30"
 
-check 400 -K curl-auth.conf -X POST -H 'X-UTR-Action: 1' --data-binary $'B:ZZZZZZ\n1:6\n' "$URL/action/playlist40"
-check 400 -K curl-auth.conf -X POST -H 'X-UTR-Action: 1' --data-binary $'invalid\ninvalid\n' "$URL/action/display30"
-check 404 -K curl-auth.conf -X POST "$URL/action/display30"
-for endpoint in profile30 bench30 device30; do check 400 -K curl-auth.conf -X POST -H 'X-UTR-Action: 1' --data-binary $'!\n!\n' "$URL/action/$endpoint"; done
-check 400 -K curl-auth.conf -X POST -H 'X-UTR-Action: 1' "$URL/action/not-allowed"
+check 'playlist unknown screen' 400 -K curl-auth.conf -X POST -H 'X-UTR-Action: 1' --data-binary $'B:ZZZZZZ\n1:6\n' "$URL/action/playlist40"
+check 'display values rejected' 400 -K curl-auth.conf -X POST -H 'X-UTR-Action: 1' --data-binary $'invalid\ninvalid\n' "$URL/action/display30"
+check 'display without action header' 404 -K curl-auth.conf -X POST "$URL/action/display30"
+for endpoint in profile30 bench30 device30; do check "action $endpoint rejects junk" 400 -K curl-auth.conf -X POST -H 'X-UTR-Action: 1' --data-binary $'!\n!\n' "$URL/action/$endpoint"; done
+check 'unknown action' 400 -K curl-auth.conf -X POST -H 'X-UTR-Action: 1' "$URL/action/not-allowed"
 # No actual display or network mutation is performed by the tests.
 r 'set -e; umask 077; T=$(mktemp /tmp/utr30-size.XXXXXX); tar -czf "$T" -C /etc persistent; n=$(wc -c < "$T"); c=$(wc -c < /tmp/system.cfg); rm -f "$T"; echo "Estimated archive + config: $((n+c)) bytes"; [ $((n+c+20000)) -le 350000 ]; cfgmtd -f /tmp/system.cfg -w -p /etc/; V=$(mktemp -d /tmp/utr30-verify.XXXXXX); trap '\''rm -rf "$V"'\'' EXIT; cfgmtd -r -f "$V/system.cfg" -p "$V/"; for f in utr-web.gz utr-gateway-lan status.sh action.sh health09.sh display30.sh tools30.sh; do a=$(sha256sum "/etc/persistent/utr-enhanced/v05/$f" | cut -d" " -f1); b=$(sha256sum "$V/persistent/utr-enhanced/v05/$f" | cut -d" " -f1); [ "$a" = "$b" ]; echo "Verified $f"; done; for f in apply.sh connect20.sh service.sh auth-token auth-secret; do a=$(sha256sum "/etc/persistent/utr-enhanced/v05/$f" | cut -d" " -f1); b=$(sha256sum "$V/persistent/utr-enhanced/v05/$f" | cut -d" " -f1); [ "$a" = "$b" ]; echo "Verified $f"; done; for f in auth-token auth-secret utr.key; do m=$(stat -c %a "/etc/persistent/utr-enhanced/v05/$f"); [ "$m" = 600 ] || exit 1; done; a=$(sha256sum /etc/persistent/utr-enhanced/service.sh | cut -d" " -f1); b=$(sha256sum "$V/persistent/utr-enhanced/service.sh" | cut -d" " -f1); [ "$a" = "$b" ]; echo "Verified top-level service.sh"'
 trap - ERR

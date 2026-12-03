@@ -30,7 +30,7 @@ branch='''if((now90=s90_now(),credential90=s90_sync(),slot90=credential90?s90_lo
                     reply(ssl,s90_cookie_reply(-1));
                 } else if(!credential90||(slot90<0&&(basic90=s90_basic(req,now90))<=0)) {
                     if(credential90&&basic90==-2)reply(ssl,"HTTP/1.1 429 Too Many Requests\\r\\nRetry-After: 30\\r\\nCache-Control: no-store\\r\\nContent-Length: 0\\r\\nConnection: close\\r\\n\\r\\n");
-                    else if(!strncmp(req,"GET / HTTP/",11))reply(ssl,"HTTP/1.1 303 See Other\\r\\nLocation: /login\\r\\nCache-Control: no-store\\r\\nContent-Length: 0\\r\\nConnection: close\\r\\n\\r\\n");
+                    else if(s90_root_redirect(req))reply(ssl,"HTTP/1.1 303 See Other\\r\\nLocation: /login\\r\\nCache-Control: no-store\\r\\nContent-Length: 0\\r\\nConnection: close\\r\\n\\r\\n");
                     else reply(ssl,"HTTP/1.1 401 Unauthorized\\r\\nCache-Control: no-store\\r\\nContent-Length: 0\\r\\nConnection: close\\r\\n\\r\\n");
 '''
 s=s[:m.start()]+branch+s[a:]
