@@ -53,6 +53,8 @@ A warm reboot and a cold power cycle of a clean stock installation, runtime `36f
 
 Steady-state WAN TCP checks on that installation, and a later physical run of the corrected installer, are not that procedure either. They do not close this case.
 
+A final monitored reboot of that corrected installation also passed. Enhanced started automatically. Both guards reported protected. HTTP stayed on `127.0.0.1:8080` and HTTPS stayed on `192.168.29.1:8443`. No WAN IPv6 SSH exposure was observed on that restart. An independent flash readback matched the factory-reset native IPv4 and IPv6 firewall baseline, including all seven native `ip6tables.*` entries. That reboot was not the procedure at the end of this page. It is not a hardware validation of a fix. `REG-WAN-SSH-BOOT` stays open. Polling does not prove there is no arbitrarily short window. The cause of the earlier missing native IPv6 configuration was not identified.
+
 ## Listener-level mitigation
 
 No supported persistent mechanism in this tree, or in the captured stock notes, binds native SSH to the LAN address before Dropbear starts. None was added.
