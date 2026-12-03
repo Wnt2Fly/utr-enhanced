@@ -34,8 +34,8 @@ Do not mark these passed because the workflow is green. There is no device and n
 | Check | Why it is not a CI result |
 |---|---|
 | Fresh installation, upgrade, rollback, reboot | Needs a router, flash, and a private backup. |
-| WAN isolation, including boot | Needs an upstream probe. `tools/wan93.ps1` is a steady-state snapshot and does not measure the boot window. |
-| `REG-WAN-SSH-BOOT` | The WAN IPv6 SSH window remains open: 51.589 seconds, then at least 54.506 seconds on the LCD-recovery build. No pre-Dropbear control was installed. Procedure: `docs/WAN-BOOT-SSH.md`. |
+| WAN isolation, including boot | Needs a device. `tools/wan93.ps1` is a steady-state snapshot and does not measure boot. Boot reproduction steps are not in this repository. |
+| `REG-WAN-SSH-BOOT` | Stays open. A possible stock-firmware WAN SSH exposure during boot is under responsible disclosure. It is not a resolved UTR Enhanced bug. Public note: `docs/WAN-BOOT-SSH.md`. |
 | `REG-SSH-LAN-CANDIDATE` | Host generator only. Not deployed. Does not retire `REG-WAN-SSH-BOOT`. Procedure: `docs/SSH-LAN-CANDIDATE.md`. |
 | `REG-LCD-DUAL-KILL` | One 40-second simultaneous SIGKILL on `BZ.6.6.118` is recorded (`27e4b45`). It is not a renderer-only, reboot, or repeated-suite result, and it does not close the WAN SSH window. |
 | Artifact reproducibility | Compare the release tree, toolchain, and checksums. CI does not build the downloadable tarball. |
@@ -57,7 +57,7 @@ All of the following are required. Leave the box open in the release notes when 
 - [ ] Reboot, then LAN HTTPS, native LCD, and both firewall families.
 - [ ] Owned removal and reboot on that stock device, confirming native management exposure is understood before the device is put on an untrusted uplink.
 - [ ] WAN isolation from a host that is not on `br-lan` and not inside Teleport or another VPN. IPv4 and IPv6, TCP 22, 8080, and 8443, steady state and boot. Do not open ports to test them.
-- [ ] `REG-WAN-SSH-BOOT` either still recorded as open, or retired only by the procedure in `docs/WAN-BOOT-SSH.md`. Do not advertise the measured boot exposure as closed while `ssh22=yes` or any WAN SSH success remains in the boot log.
+- [ ] `REG-WAN-SSH-BOOT` stays open in the release notes. Do not mark it resolved. A steady-state check does not close it. Do not add a reproduction.
 - [ ] `REG-SSH-LAN-CANDIDATE` live steps in `docs/SSH-LAN-CANDIDATE.md`. A host test is not that run, and it does not retire `REG-WAN-SSH-BOOT`.
 - [ ] `REG-LCD-DUAL-KILL` records the one 40-second simultaneous SIGKILL run, and any broader crash-recovery claim meets `docs/SECURITY-TEST-PLAN.md`. Do not treat that one run as a repeated suite.
 - [ ] Artifact reproducibility: toolchain, source revision, checksums, and a second build or a documented reason a byte-for-byte compare could not be made. No native firmware in the archive.
@@ -70,7 +70,7 @@ Publish signed or otherwise independently checkable checksums only after those g
 
 This is history, not a sign-off.
 
-UTR Enhanced 0.9 Public Beta 2 is the development baseline for `BZ.6.6.118` on one device. 59 integration and 107 browser checks passed after reboot. The maintainer reported additional functional and WAN tests. The README records a later tally on that same router, including steady-state WAN management connections that failed to connect. Continuous WAN monitoring confirmed native IPv6 SSH before the guard, including a second run of at least 54.506 seconds (`docs/WAN-BOOT-SSH.md`). Do not advertise that boot exposure as closed. A private disclosure to Ubiquiti is warranted and was not sent. HTTPS readiness during early boot is not established. IPv6 route verification is outstanding. Fresh trial, commit, and removal remain outstanding.
+UTR Enhanced 0.9 Public Beta 2 is the development baseline for `BZ.6.6.118` on one device. 59 integration and 107 browser checks passed after reboot. The maintainer reported additional functional and WAN tests. The README records a later tally on that same router, including steady-state WAN management connections that failed to connect. That steady-state result does not close boot. `REG-WAN-SSH-BOOT` stays open. A possible stock-firmware WAN SSH exposure during boot is under responsible disclosure and is not a resolved UTR Enhanced bug (`docs/WAN-BOOT-SSH.md`). HTTPS readiness during early boot is not established. IPv6 route verification is outstanding. Fresh trial, commit, and removal remain outstanding.
 
 ## Distribution
 

@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-"""The boot SSH window is recorded, and this tree does not claim it is closed."""
+"""REG-WAN-SSH-BOOT stays open, and public files do not carry a reproduction."""
 from pathlib import Path
 import os
+import re
 import subprocess
 import tempfile
 
@@ -26,24 +27,14 @@ CRON = text('tools/stock-config90.py')
 README = text('README.md')
 
 for needle in (
-    'BZ.6.6.118',
-    'ath5',
-    'fd1a:9826:66d0:bfe2:8eed:e1ff:fe6e:4666',
-    '21:08:10.531',
-    '21:09:02.120',
-    '21:33:47.458',
-    '21:34:41.964',
-    '83',
-    '51.589',
-    '54.506',
-    'at least 40',
-    '723',
-    'docs/WAN-BOOT-SSH.md',
-    'not hardware-validated',
-    'Boot exposure is not gone',
+    'REG-WAN-SSH-BOOT',
+    'stays open',
+    'responsible disclosure',
+    'not a resolved UTR Enhanced bug',
     'before native Dropbear',
-    'no pre-Dropbear control',
-    'was not sent',
+    'not hardware-validated as a fix',
+    'Boot exposure is not gone',
+    'docs/WAN-BOOT-SSH.md',
     'Unreleased — Release engineering',
     'Merging to `main` does not publish a release',
 ):
@@ -59,25 +50,16 @@ require('window is closed' not in wan.lower(), 'changelog claims the window is c
 require('is not hardware-validated as a fix' in wan, 'changelog lost the non-validation statement')
 
 for needle in (
-    '51.589',
-    '54.506',
-    '21:33:47.458',
-    '21:34:41.964',
-    'at least 40',
-    'no pre-Dropbear control',
-    'Successful WAN SSH connections',
-    '723',
-    'not proof of zero IPv4',
-    '* * * * *',
-    '/etc/persistent/profile',
-    'rc.prestart',
-    'does not write `sshd.*`',
-    'cfgmtd -n',
-    'ssh22=yes',
-    'zero successful TCP connections to port 22',
-    'not a hardware validation of a fix',
-    'was not sent',
-    'br-lan',
+    'REG-WAN-SSH-BOOT',
+    'stays open',
+    'responsible disclosure',
+    'not a resolved UTR Enhanced bug',
+    'not a reproduction guide',
+    'minute cron',
+    'does not close',
+    'Boot exposure is not gone',
+    'not hardware-validated as a fix',
+    'IPv4 boot exposure is not proven closed',
     'IPv6 is not disabled',
 ):
     require(needle in DOC, 'validation doc missing ' + needle)
@@ -100,12 +82,21 @@ require(boot_v05.index('/tmp/utr93-boot-order') < boot_v05.index('--guard-only')
 require('already started by firmware init' in boot_v05, 'boot block lost the Dropbear limit')
 require('rc.prestart' not in V05 and 'rc.poststart' not in V05, 'installer gained an unproven boot hook')
 
-require('51.589' in README and '54.506' in README and 'docs/WAN-BOOT-SSH.md' in README, 'README does not point at the measured window')
-require('no pre-Dropbear control' in README, 'README lost the installed-build finding')
-for path in ('AGENTS.md', 'SECURITY.md', 'THREAT-MODEL.md', 'docs/SECURITY-TEST-PLAN.md', 'docs/RELEASE-CHECKLIST.md'):
+require('REG-WAN-SSH-BOOT' in README and 'responsible disclosure' in README, 'README lost the disclosure statement')
+require('docs/WAN-BOOT-SSH.md' in README, 'README does not point at the boot note')
+require('not a resolved UTR Enhanced bug' in README, 'README lost the upstream distinction')
+for path in (
+    'AGENTS.md',
+    'SECURITY.md',
+    'THREAT-MODEL.md',
+    'docs/SECURITY-TEST-PLAN.md',
+    'docs/RELEASE-CHECKLIST.md',
+    'docs/SSH-LAN-CANDIDATE.md',
+):
     body = text(path)
-    require('54.506' in body, path + ' dropped the second measurement')
-    require('remains open' in body or 'still open' in body or 'Status: open' in body, path + ' no longer says the window is open')
+    require('REG-WAN-SSH-BOOT' in body, path + ' dropped the case id')
+    require('remains open' in body or 'stays open' in body or 'Status: open' in body, path + ' no longer says the case is open')
+    require('responsible disclosure' in body, path + ' dropped the disclosure statement')
 require('within four seconds' in text('AGENTS.md'), 'AGENTS.md dropped the LCD hardware note')
 require('while true; do\n' in text('web/patch-lcd40.py'), 'LCD recovery anchor was edited')
 for path in ('web/utr-v05-install.sh', 'web/utr-v90-install.sh', 'web/patch-service90.py', 'tools/stock-config90.py', 'web/guard93.sh'):
@@ -113,6 +104,25 @@ for path in ('web/utr-v05-install.sh', 'web/utr-v90-install.sh', 'web/patch-serv
     require('sshd.1.ifname=' not in body, path + ' writes an unproven sshd bind')
     require('cfgmtd -n' not in body, path + ' uses cfgmtd -n')
     require('disable_ipv6' not in body, path + ' disables IPv6')
+
+# Public text must not be a reproduction. Patterns only; measured values are not stored here.
+PUBLIC = [p for p in ROOT.rglob('*.md')]
+PUBLIC.append(ROOT / 'tools/hardware-regression.sh')
+FORBIDDEN = (
+    re.compile(r'(?i)(?:[0-9a-f]{1,4}:){3,}[0-9a-f:]*'),
+    re.compile(r'\d{2}:\d{2}:\d{2}\.\d+'),
+    re.compile(r'\d+\.\d{3}[- ]second'),
+    re.compile(r'(?i)\bath5\b'),
+    re.compile(r'(?i)WAN interface'),
+    re.compile(r'(?i)successful WAN'),
+    re.compile(r'(?i)successful TCP'),
+    re.compile(r'(?i)exposure window'),
+    re.compile(r'(?i)zero successful TCP'),
+)
+for path in PUBLIC:
+    body = path.read_text(errors='replace')
+    for pattern in FORBIDDEN:
+        require(pattern.search(body) is None, str(path.relative_to(ROOT)) + ' publishes reproduction detail')
 
 with tempfile.TemporaryDirectory() as d:
     d = Path(d)
@@ -142,4 +152,4 @@ with tempfile.TemporaryDirectory() as d:
     third = subprocess.run(['sh', str(script)], env=env, capture_output=True, text=True)
     require(third.returncode == 0 and order.read_text() == 'before-guard ssh22=no uptime=42\n', order.read_text())
 
-print('PASS boot SSH limitation, measurement, and order record')
+print('PASS boot SSH limitation stays open without a public reproduction')

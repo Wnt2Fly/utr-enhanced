@@ -86,36 +86,17 @@ Auth files, the loopback secret, and `utr.key` are checked for mode `0600` on th
 
 Keep a LAN path and physical access. The installer-printed `rollback.sh` is not a factory restore. Do not restore another router's backup. Official firmware updates should be done with the native LCD restored. If a trial fails, do not save or reboot until the owned-removal path is understood.
 
-## Confirmed defects
+## Possible upstream firmware issue
 
-### WAN IPv6 SSH during boot
+### REG-WAN-SSH-BOOT
 
 Status: open. This is not a fix, and it is not hardware-validated as a fix.
 
-On `BZ.6.6.118`, WAN interface `ath5`, WAN IPv6 `fd1a:9826:66d0:bfe2:8eed:e1ff:fe6e:4666`:
+A possible stock-firmware WAN SSH exposure during boot is under responsible disclosure. Stock Dropbear may accept WAN SSH before any UTR Enhanced hook runs. That is not a resolved UTR Enhanced bug, and it is not one of the UTR Enhanced findings below. `REG-WAN-SSH-BOOT` stays open.
 
-| Observation | Value |
-|---|---|
-| First successful WAN SSH | 21:08:10.531 |
-| Last successful WAN SSH | 21:09:02.120 |
-| Successful WAN SSH connections | 83 |
-| Exposure window | 51.589 seconds |
-| Successful connections to 8080 or 8443 | none |
+This add-on does not start Dropbear. Its first management hook is minute cron. The steady-state `UTR_RC3` guard is a separate UTR Enhanced control and does not close this case. IPv4 boot exposure is not proven closed. The public note is `docs/WAN-BOOT-SSH.md`. It is not a reproduction guide.
 
-An earlier sampled IPv4 reboot monitor recorded 723 probes and zero successful connections. That sample is not proof of zero IPv4 boot exposure. Commit `9dc571f` records the limitation. The procedure for any future claim is `docs/WAN-BOOT-SSH.md`.
-
-A second dual-stack reboot failed the same way. The installed build included the LCD recovery helper and the Public Beta 2 labels. It had no pre-Dropbear control. `9dc571f` only adds a marker inside the minute-cron loop, and that marker was not assumed to be deployed. No supported `sshd.*` listen address, `rc.prestart`, or `rc.poststart` hook is present for this firmware. The disclosure to Ubiquiti is warranted and was not sent.
-
-| Observation | Value |
-|---|---|
-| First successful WAN IPv6 SSH | 21:33:47.458 |
-| Latest successful WAN IPv6 SSH | 21:34:41.964 |
-| Successful WAN IPv6 SSH connections | at least 40 |
-| Exposure | at least 54.506 seconds |
-| Observed IPv4 management exposure | none in this run |
-| WAN connections to 8080 or 8443 | none |
-
-Status remains open. A post-boot firewall check is not a resolution.
+## Confirmed UTR Enhanced findings
 
 ### Simultaneous LCD renderer and guard termination
 
@@ -123,12 +104,12 @@ Status: one hardware run of the simultaneous SIGKILL path. Not a full regression
 
 On the development router, `SIGKILL` of `utr40-render` alone let `lcm-display` and `ulcmd` resume. `SIGKILL` of `utr40-render` and `utr40-guard` together left both native processes in state `T` through 15 checks over 30 seconds. Commit `e87e1c9` adds `web/lcd-recover40.sh` and `tools/test-lcd-recover40.py`. Those host tests pass in CI.
 
-Commit `27e4b45` records one later 40-second test on `BZ.6.6.118`. Both custom processes were SIGKILLed. The watchdog restored `lcm-display` and `ulcmd` within four seconds. Continuous rendering restarted within ten seconds with new renderer and guard pids and stayed active for the rest of that test. The changelog calls the previously confirmed defect resolved in that tested scenario. No renderer-only kill, other signal, reboot, or repeated suite was run. That result does not close the WAN IPv6 SSH window.
+Commit `27e4b45` records one later 40-second test on `BZ.6.6.118`. Both custom processes were SIGKILLed. The watchdog restored `lcm-display` and `ulcmd` within four seconds. Continuous rendering restarted within ten seconds with new renderer and guard pids and stayed active for the rest of that test. The changelog calls the previously confirmed defect resolved in that tested scenario. No renderer-only kill, other signal, reboot, or repeated suite was run. That result does not close `REG-WAN-SSH-BOOT`.
 
 ## Unresolved limitations
 
 - No security audit has been completed. WAN isolation is not guaranteed.
-- The boot SSH window above remains open. There is no pre-Dropbear hook in this tree. No listener-level mitigation was found. A private disclosure to Ubiquiti is warranted and was not sent.
+- `REG-WAN-SSH-BOOT` stays open. It is a possible stock-firmware issue under responsible disclosure, not a resolved UTR Enhanced bug. There is no pre-Dropbear hook in this tree.
 - LCD simultaneous-crash recovery has one 40-second hardware run on `BZ.6.6.118`. Renderer-only kill, other signals, reboot, and a repeated suite were not run.
 - Fresh stock trial, commit, and removal are not hardware-validated. Portable upgrade and repair are not implemented.
 - GitHub private vulnerability reporting still has to be enabled by the maintainer before a public launch.
@@ -144,4 +125,4 @@ Commit `27e4b45` records one later 40-second test on `BZ.6.6.118`. Both custom p
 
 ## What this model is not
 
-A passing host test, a 20-second fuzz run, or a steady-state WAN probe does not retire a confirmed defect. Retiring the boot window requires the upstream procedure in `docs/WAN-BOOT-SSH.md`. Retiring the LCD case requires the dual-kill rerun in `docs/SECURITY-TEST-PLAN.md`.
+A passing host test, a 20-second fuzz run, or a steady-state WAN probe does not retire an open case. `REG-WAN-SSH-BOOT` stays open. This repository does not publish a procedure that closes it. Retiring the LCD case requires the dual-kill rerun in `docs/SECURITY-TEST-PLAN.md`.

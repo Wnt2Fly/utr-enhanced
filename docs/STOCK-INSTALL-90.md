@@ -29,7 +29,7 @@ After smoke testing, either remove it or explicitly commit:
 ./tools/stock90.sh commit --confirm-flash
 ```
 
-The commit only accepts a configuration with no existing cron jobs; it installs the previously observed cron startup record, verifies that the live config has not changed since snapshot and performs flash readback. It does not change `/etc/persistent/profile`. That file is a login script, not a boot hook. The cron record starts `service.sh` once a minute, after native Dropbear. Continuous monitoring confirmed WAN IPv6 SSH during that gap, including a second reboot of at least 54.506 seconds (`docs/WAN-BOOT-SSH.md`). The installed build had no pre-Dropbear control. Startup after reboot must still be verified. The window remains open. The runtime bundle must include `v05/lcd-recover40.sh`. The trial copies it and the commit readback compares it. The current budget is 400,000 bytes with a 20,000-byte reserve, from `tools/storage-budget.sh`. Never bypass it, and never pass `cfgmtd` the flag that skips its size check.
+The commit only accepts a configuration with no existing cron jobs; it installs the previously observed cron startup record, verifies that the live config has not changed since snapshot and performs flash readback. It does not change `/etc/persistent/profile`. That file is a login script, not a boot hook. The cron record starts `service.sh` once a minute, after native Dropbear. `REG-WAN-SSH-BOOT` stays open. A possible stock-firmware WAN SSH exposure during boot is under responsible disclosure and is not a resolved UTR Enhanced bug (`docs/WAN-BOOT-SSH.md`). Startup after reboot must still be verified. The runtime bundle must include `v05/lcd-recover40.sh`. The trial copies it and the commit readback compares it. The current budget is 400,000 bytes with a 20,000-byte reserve, from `tools/storage-budget.sh`. Never bypass it, and never pass `cfgmtd` the flag that skips its size check.
 
 ## Remove a stock90-owned installation
 
@@ -44,6 +44,6 @@ Removal refuses legacy installations, changed owned cron entries, or extra jobs 
 ## Outstanding release gates
 
 - Test on a separate stock UTR, trial discard, commit, reboot, remove, and second reboot.
-- Independent upstream WAN/IPv6 isolation, including the continuous boot probe in `docs/WAN-BOOT-SSH.md`, plus physical LCD behavior and native forwarding tests.
+- Independent upstream WAN/IPv6 isolation. `REG-WAN-SSH-BOOT` stays open and is under responsible disclosure (`docs/WAN-BOOT-SSH.md`). That page is not a probe procedure. Physical LCD behavior and native forwarding tests remain outstanding.
 - Audit source, Git history, embedded assets, and license/third-party rights.
 - Native DHCP/DNS, wireless, SSH and firewall editing remain out of scope until native apply/rollback semantics are verified. The existing native80 report is required for further work.

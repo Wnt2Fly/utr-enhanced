@@ -6,12 +6,10 @@ cat << 'EOF'
 Hardware regression suite — this command does not run it and does not pass.
 
 REG-WAN-SSH-BOOT
-  Open. Firmware BZ.6.6.118, WAN interface ath5. First probe: 83 successful
-  WAN IPv6 SSH connections across 51.589 seconds. Second probe, on the build
-  with the LCD recovery helper: at least 40 connections across at least
-  54.506 seconds. That build had no pre-Dropbear control. The window remains
-  open. Procedure: docs/WAN-BOOT-SSH.md. Host file tools/test-boot-ssh93.py
-  does not close it.
+  Stays open. A possible stock-firmware WAN SSH exposure during boot is under
+  responsible disclosure. It is not a resolved UTR Enhanced bug. Public note:
+  docs/WAN-BOOT-SSH.md. That note is not a reproduction guide. Host file
+  tools/test-boot-ssh93.py does not close the case.
 
 REG-SSH-LAN-CANDIDATE
   Open. Host generator only (tools/ssh-lan-candidate.sh). Not deployed.

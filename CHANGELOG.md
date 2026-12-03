@@ -1,10 +1,14 @@
 # Changelog
 
+## Unreleased — Public wording for REG-WAN-SSH-BOOT
+
+Public pages no longer include a reproduction of `REG-WAN-SSH-BOOT`. The case stays open. A possible stock-firmware WAN SSH exposure during boot is under responsible disclosure. It is not a resolved UTR Enhanced bug. `docs/WAN-BOOT-SSH.md` is the public note. It is not a measurement log.
+
 ## Unreleased — LAN SSH listen candidate
 
 `tools/ssh-lan-candidate.sh` rewrites a stock Dropbear port-22 listen from `-p 22` to `-p br-lan:22` and copies every other argument. It does not execute Dropbear, does not replace the stock binary, and does not write sshd keys or `system.ssh`. `tools/test-ssh-lan-candidate.py` is a host check. It is not a router result.
 
-The WAN IPv6 SSH boot window recorded below remains open. This candidate is not hardware-validated as a fix. Boot exposure is not gone. `docs/SSH-LAN-CANDIDATE.md` is the procedure and the limit of what this tree can persist. `docs/WAN-BOOT-SSH.md` is unchanged.
+`REG-WAN-SSH-BOOT` stays open. This candidate is not hardware-validated as a fix. Boot exposure is not gone. `docs/SSH-LAN-CANDIDATE.md` is the candidate and the limit of what this tree can persist. It does not retire the case.
 
 ## Unreleased — Configuration storage budget
 
@@ -30,64 +34,37 @@ This budget change is not a hardware retest of installation. The next installer 
 
 ## Unreleased — Release engineering
 
-Development and release rules are in `AGENTS.md`, `THREAT-MODEL.md`, `SECURITY.md`, `docs/RELEASE-CHECKLIST.md`, and `docs/SECURITY-TEST-PLAN.md`. GitHub Actions runs host quality gates only. Merging to `main` does not publish a release. The WAN IPv6 SSH boot window recorded below remains open.
+Development and release rules are in `AGENTS.md`, `THREAT-MODEL.md`, `SECURITY.md`, `docs/RELEASE-CHECKLIST.md`, and `docs/SECURITY-TEST-PLAN.md`. GitHub Actions runs host quality gates only. Merging to `main` does not publish a release. `REG-WAN-SSH-BOOT` stays open.
 
 ## Unreleased — WAN SSH boot window, second measurement
 
-The WAN IPv6 SSH boot window is still open. This is a second physical failure on the same development router. It is not a closure of the window. A post-boot firewall check is not a resolution, and this entry is not hardware-validated as a fix.
+`REG-WAN-SSH-BOOT` stays open. A later check on the same development router failed the same way as the earlier one. This is a possible stock-firmware WAN SSH exposure during boot, under responsible disclosure. It is not a resolved UTR Enhanced bug. A post-boot firewall check is not a resolution, and this entry is not hardware-validated as a fix.
 
-Firmware BZ.6.6.118. WAN interface `ath5`. WAN IPv6 `fd1a:9826:66d0:bfe2:8eed:e1ff:fe6e:4666`. The installed build included the LCD recovery helper and the 0.9 Public Beta 2 version labels. Dual-stack WAN reboot monitoring failed.
+The installed build included the LCD recovery helper and the 0.9 Public Beta 2 labels. There was no pre-Dropbear control in that build. UTR Enhanced does not start Dropbear. No UTR firewall command runs before native Dropbear. Neither image binds SSH to the LAN address before firmware init starts Dropbear.
 
-- First successful WAN IPv6 SSH: 21:33:47.458
-- Latest successful WAN IPv6 SSH: 21:34:41.964
-- at least 40 successful TCP connections
-- Exposure at least 54.506 seconds
-- No observed IPv4 management exposure in this run
-- No WAN connections to 8080 or 8443
-- Same behavior as the earlier measurement on this interface and address (83 connections, 51.589 seconds)
+No supported persistent configuration in this repository restricts native Dropbear to the LAN address before it starts. The installers do not execute Dropbear. Minute-cron firewall repair stays later than stock Dropbear, and that approach is insufficient. This change does not disable IPv6.
 
-### Installed build
-
-There was no pre-Dropbear control in any tree this install could have contained. `e87e1c9` adds the LCD helper and does not change Dropbear. `9dc571f` documents the first measurement and writes `/tmp/utr93-boot-order` inside the minute-cron service loop, immediately before `UTR_RC3`. That file is a marker for a listener that is already up. It was not assumed to be deployed. `27e4b45` is the LCD hardware note and does not change the installer. If the device was last written by the `e87e1c9` installer, it has the helper and the late guard, without the marker. If the installer was run again after `9dc571f`, it has the marker as well. Neither image binds SSH to the LAN address before firmware init starts Dropbear.
-
-### No listener-level mitigation
-
-No supported persistent configuration in this repository, or in the captured stock notes, restricts native Dropbear to the LAN address before it starts. The installers do not execute Dropbear. They do not write `sshd.*` or `iptables.*`. They do not install `rc.prestart`, `rc.poststart`, or an inittab change. Unofficial access-point property lists mention `sshd.N.ifname`; that list is not a capture from this UTR, and a wrong interface can stop LAN SSH. `rc.poststart` on older AirOS runs after services. This change does not disable IPv6 and does not call `cfgmtd -n`. Minute-cron firewall repair stays late, and that approach is insufficient.
-
-### Stock firmware
-
-UTR Enhanced does not start Dropbear and does not change its command line. No UTR firewall command runs during the measured window, so the accepting socket is the native one. `docs/RC4.md` already says removal can restore the native firmware's previous management exposure, including IPv6 SSH. Stock init already has this exposure. This add-on fails to cover it until cron. A boot with this software removed was not measured, so the stock duration after the first minute is not known. The absence of observed IPv4 exposure in this run is not proof that IPv4 is closed.
-
-### Disclosure
-
-This warrants a private security disclosure to Ubiquiti. The disclosure was not sent. Do not publish a release from this result. Detail is in `docs/WAN-BOOT-SSH.md`.
+IPv4 boot exposure is not proven closed. Detail is not published. `docs/WAN-BOOT-SSH.md` is the public note.
 
 ## Unreleased — WAN SSH during boot
 
-Continuous external TCP monitoring during a reboot of the development router, firmware BZ.6.6.118, WAN interface `ath5`, WAN IPv6 `fd1a:9826:66d0:bfe2:8eed:e1ff:fe6e:4666`:
+`REG-WAN-SSH-BOOT` stays open. Monitoring during a reboot of the development router showed stock Dropbear accepting WAN SSH before the management guard. That is a possible stock-firmware exposure under responsible disclosure. It is not a resolved UTR Enhanced bug.
 
-- First successful WAN SSH: 21:08:10.531
-- Last successful WAN SSH: 21:09:02.120
-- 83 successful WAN SSH connections
-- Exposure window: 51.589 seconds
-- No successful connections to 8080 or 8443
-- SSH exposure stopped once the management firewall guard became effective
-
-An earlier sampled IPv4 reboot monitor recorded 723 probes and zero successful connections. That sample is not proof of zero IPv4 boot exposure.
+IPv4 boot exposure is not proven closed.
 
 ### Limitation
 
-The tree has no startup hook that runs before native Dropbear. The persistent hook this project installs is minute cron (`* * * * *`) launching `service.sh`. That process applies `UTR_RC3` before the admin listeners and again on later passes. Dropbear is already accepting WAN IPv6 SSH by then. The measured window matches that minute boundary. `/etc/persistent/profile` is a login file and is not a boot hook. This tree does not install `rc.prestart`, `rc.poststart`, or an inittab change. `sshd.*` and `iptables.*` key names can be probed, but no captured UTR `system.cfg` shows a listen or firewall entry that native init applies before Dropbear, so this change does not write those keys.
+The tree has no startup hook that runs before native Dropbear. The persistent hook this project installs is minute cron (`* * * * *`) launching `service.sh`. That process applies `UTR_RC3` before the admin listeners and again on later passes. Dropbear is already accepting WAN SSH by then. `/etc/persistent/profile` is a login file and is not a boot hook. This tree does not install `rc.prestart`, `rc.poststart`, or an inittab change, and it does not write a native listen address from this finding.
 
 `UTR_RC3` still returns `lo` and `br-lan`, drops TCP 22, 8080, and 8443 on every other interface for both IPv4 and IPv6, and is put back at the front of `INPUT` when a later pass finds it missing or displaced. Forwarding, VPN, and IPv6 addressing are unchanged. That repair starts only after cron has launched the watchdog. The cron schedule is unchanged.
 
-The first watchdog pass now records `/tmp/utr93-boot-order` before it applies the chain. `ssh22=yes` means port 22 was already listening. That record is how a later boot shows the pre-Dropbear window is still open. It is not a closure of the window.
+The first watchdog pass records whether port 22 was already listening before it applies the chain. That record does not close the case.
 
-This limitation is not hardware-validated as a fix. Boot exposure is not gone. The procedure is `docs/WAN-BOOT-SSH.md`.
+This limitation is not hardware-validated as a fix. Boot exposure is not gone. The public note is `docs/WAN-BOOT-SSH.md`.
 
 ## Unreleased — Independent LCD recovery
 
-Hardware testing of 0.9 Public Beta 2 confirmed a defect in custom LCD crash recovery. The Public Beta 2 hardware results later in this file are unchanged. One later run on the same development router, firmware BZ.6.6.118, is recorded below. It is a single 40-second simultaneous SIGKILL of both custom processes. It does not cover a renderer-only kill, other signals, reboot, or a repeated suite. The WAN IPv6 boot SSH window remains open (`docs/WAN-BOOT-SSH.md`).
+Hardware testing of 0.9 Public Beta 2 confirmed a defect in custom LCD crash recovery. The Public Beta 2 hardware results later in this file are unchanged. One later run on the same development router, firmware BZ.6.6.118, is recorded below. It is a single 40-second simultaneous SIGKILL of both custom processes. It does not cover a renderer-only kill, other signals, reboot, or a repeated suite. `REG-WAN-SSH-BOOT` stays open. That case is a possible stock-firmware WAN SSH exposure under responsible disclosure, not a resolved UTR Enhanced bug (`docs/WAN-BOOT-SSH.md`).
 
 ### Confirmed defect
 
@@ -116,7 +93,7 @@ One 40-second test on the development router, firmware BZ.6.6.118. Both custom p
 - Continuous custom rendering restarted automatically within ten seconds, with new renderer and guard PIDs, and remained active for the rest of the 40-second test.
 - The previously confirmed simultaneous-crash recovery defect is resolved in this tested scenario.
 
-No other crash-recovery scenario was run. This result does not close the WAN IPv6 boot SSH window.
+No other crash-recovery scenario was run. This result does not close `REG-WAN-SSH-BOOT`.
 
 ## 0.9.0-beta.2 — Security, Reliability and Hardware Validation
 
@@ -239,7 +216,7 @@ Also observed on that router:
 - Successful reboot and application recovery.
 - Firewall rules remain deduplicated after reboot.
 - All six tested steady-state WAN IPv4/IPv6 management connections failed to connect. IPv6 route verification remains outstanding.
-- Sampled IPv4 reboot monitoring recorded 723 connection attempts with zero successful connections. That sample is not proof that the boot window accepts zero connections.
+- An IPv4 reboot sample is not proof that boot exposure is closed. `REG-WAN-SSH-BOOT` stays open.
 - Authentication lockout expired normally without restarting the gateway.
 - Latest persistent storage: 324,001 bytes, leaving 5,999 bytes beyond the 20,000-byte safety reserve.
 
