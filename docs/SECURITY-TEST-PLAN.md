@@ -172,7 +172,9 @@ Status: service start recorded on the development router, firmware `BZ.6.6.118`.
 
 The bundle was the earlier RC4 dashboard runtime plus `lcd-recover40.sh`. The service started. `verify_web` then failed because that page still contained `9.0 release candidate RC4`. The check still requires `0.9 Beta 2`.
 
-Recorded before that failure: certificate-verified HTTPS returned 303 when unauthenticated, authenticated HTTPS returned 200, both firewall guards exited 0, native IPv4 and IPv6 configuration entries were unchanged, all seven native `ip6tables.*` entries were still present, and native and Enhanced firewall rules were both present. The next checkpoint is configuration persistence to flash and reboot.
+Recorded before that failure: certificate-verified HTTPS returned 303 when unauthenticated, authenticated HTTPS returned 200, both firewall guards exited 0, native IPv4 and IPv6 configuration entries were unchanged, all seven native `ip6tables.*` entries were still present, and native and Enhanced firewall rules were both present.
+
+A later trial at `36fa740` passed those same checks, then `install.sh commit --confirm-flash` stopped with `Bad token format` because `auth-token` had become the `p2$` verifier. No flash write ran. `tools/test-stock90-commit.py` simulates trial, that migration, commit verification, flash readback, and reboot on the host. It does not contact a router. The development router was not used again for this fix. Flash persistence and reboot on hardware remain open. The next checkpoint is still configuration persistence to flash and reboot.
 
 Still required before a downloadable release, and also absent from CI:
 

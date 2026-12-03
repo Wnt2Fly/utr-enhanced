@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased — Stock commit after the password-verifier migration
+
+A Beta 2 trial on the development router, firmware BZ.6.6.118, at `36fa740` started the service. Authenticated HTTPS, both listeners, both firewall guards, and all seven native `ip6tables.*` entries passed. `install.sh commit --confirm-flash` then stopped with `Bad token format`. The original `auth-token` was 72 characters of Base64. After application startup and authentication it was exactly 100 characters and no longer Base64. That is the `p2$` verifier written by `web/session90.h`. No flash commit ran, no `stock90-cron` marker was written, and the native IPv6 entries stayed in place. This note does not repeat that trial on the router.
+
+`tools/stock90.sh` `verify_web` was still sending `auth-token` as an HTTPS Basic credential. A `p2$` line is not a login credential, and the gateway rejects it. Commit verification now keeps the certificate-verified HTTPS check (unauthenticated `GET /` must return 303) and the `0.9 Beta 2` page check. The page is read on the router from `http://127.0.0.1:8080/` with `X-UTR-Auth`. The `auth-secret` file stays on the router. It is not copied to the installer, not put in the runtime package, and not sent to `192.168.29.1`. Flash readback also compares `auth-secret`. The browser password is still the private backup's `admin-password` file.
+
+`tools/browser.py`, `tools/lcd-gallery.py`, `web/utr-v90-install.sh`, and `web/utr-v90-test.sh` already build the HTTPS bearer from `UTR_ADMIN_PASSWORD` when the stored token is `s1$` or `p2$`, and they require the stored verifier to be rejected. Older `web/utr-vNN-install.sh` scripts still match the gateway they install, which treated the file as the bearer. They were not changed.
+
+`tools/test-stock90-commit.py` is a host simulation of trial, the verifier migration, a refused flash write, commit, flash readback, and reboot. It does not open a network connection and it was not run on a router. It is not a hardware result for flash, reboot, WAN isolation, or the stock installer.
+
 ## Unreleased — Stock trial version check
 
 A stock trial on the development router, firmware BZ.6.6.118, started the service. The bundle was the earlier RC4 dashboard runtime plus `lcd-recover40.sh`. `verify_web` in `tools/stock90.sh` still requires the authenticated dashboard to contain `0.9 Beta 2`. The page served by that runtime still contained `9.0 release candidate RC4`, so the installer reported failure after the service was up. `verify_web` is unchanged. This change does not remove that check.

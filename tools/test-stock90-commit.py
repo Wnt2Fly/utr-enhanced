@@ -1,0 +1,586 @@
+#!/usr/bin/env python3
+"""Host simulation of stock trial, p2$ migration, commit, and reboot.
+
+Simulated only. The SSH, SCP, and curl commands are local stand-ins.
+This test does not open a socket and does not contact a router.
+"""
+import base64
+import binascii
+import gzip
+import os
+import shutil
+import stat
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+PAGE = b'<!doctype html><title>UTR Enhanced 0.9 Beta 2</title>\n'
+P2 = ('p2$' + ('ab' * 16) + '$' + ('cd' * 32)).encode()
+SECRET = b'11' * 32
+V6 = [f'ip6tables.{i}.rule=native-{i}' for i in range(1, 8)]
+HISTORICAL_VERIFIERS = {
+    'test-session90.py',
+    'browser.py',
+    'lcd-gallery.py',
+    'utr-v90-install.sh',
+    'utr-v90-test.sh',
+}
+
+
+def require(cond, message):
+    if not cond:
+        raise SystemExit(message)
+
+
+def audit_credential_consumers():
+    stock = (ROOT / 'tools/stock90.sh').read_text()
+    verify = stock.split('verify_web(){', 1)[1].split('\ncase ', 1)[0]
+    require('Authorization: Basic' not in stock, 'stock90 still builds a Basic header')
+    require('Bad token format' not in stock, 'stock90 still rejects the verifier as a bad token')
+    require('X-UTR-Auth' in verify and '127.0.0.1:8080' in verify, 'verify_web lost loopback auth')
+    require('192.168.29.1:8443' in verify, 'verify_web lost the LAN HTTPS check')
+    require("grep -q '0.9 Beta 2' \"$S/page\"" in verify, 'verify_web lost the version check')
+    require(verify.count("grep -q '0.9 Beta 2'") == 1, 'version check was duplicated')
+    for line in verify.splitlines():
+        require('scp' not in line or 'auth-secret' not in line, 'verify_web copies auth-secret')
+    require('auth-secret' not in (ROOT / 'tools/release90.sh').read_text(), 'release package lists auth-secret')
+    for name in ('browser.py', 'lcd-gallery.py'):
+        text = (ROOT / 'tools' / name).read_text()
+        require('UTR_ADMIN_PASSWORD' in text, name + ' lost the password flow')
+        require('stored verifier' in text, name + ' no longer rejects the stored verifier')
+    for name in ('utr-v90-install.sh', 'utr-v90-test.sh'):
+        text = (ROOT / 'web' / name).read_text()
+        require('UTR_ADMIN_PASSWORD' in text and 'verifier' in text, name + ' lost verifier handling')
+    offenders = []
+    for base in (ROOT / 'tools', ROOT / 'web'):
+        for path in base.rglob('*'):
+            if not path.is_file() or path.suffix not in {'.py', '.sh'}:
+                continue
+            if path.name in HISTORICAL_VERIFIERS or path.name == 'test-stock90-commit.py':
+                continue
+            if path.name.startswith('utr-v') and 'v90' not in path.name:
+                continue
+            text = path.read_text(errors='replace')
+            if 'auth-token' in text and 'Authorization: Basic' in text:
+                offenders.append(str(path.relative_to(ROOT)))
+    require(not offenders, 'auth-token is still a Basic credential in ' + ', '.join(offenders))
+
+
+CURL_PY = r'''#!/usr/bin/python3
+import os, sys
+from pathlib import Path
+root = Path(os.environ['MOCK_ROOT'])
+log_path = root / 'sim' / 'curl.log'
+
+def log(line):
+    log_path.parent.mkdir(parents=True, exist_ok=True)
+    with log_path.open('a') as fh:
+        fh.write(line + '\n')
+
+def headers_from_config(path):
+    out = []
+    for line in Path(path).read_text().splitlines():
+        if ':' not in line:
+            continue
+        out.append(line.split('=', 1)[-1].strip().strip('"'))
+    return out
+
+args = sys.argv[1:]
+headers, out, url, cacert = [], None, None, None
+i = 0
+while i < len(args):
+    a = args[i]
+    if a in ('--silent', '--show-error', '-s', '-S', '--fail'):
+        i += 1
+        continue
+    if a in ('--max-time', '--connect-timeout', '--cacert', '-o', '-w', '-K', '--config', '-H', '-m'):
+        val = args[i + 1]
+        if a == '--cacert':
+            cacert = val
+        elif a == '-o':
+            out = val
+        elif a in ('-K', '--config'):
+            headers.extend(headers_from_config(val))
+        elif a == '-H':
+            headers.append(val)
+        i += 2
+        continue
+    if a.startswith('http://') or a.startswith('https://'):
+        url = a
+        i += 1
+        continue
+    sys.stderr.write('unparsed curl arg %s\n' % a)
+    sys.exit(3)
+
+if cacert is not None and Path(cacert).stat().st_size <= 0:
+    sys.exit(1)
+
+v05 = root / 'etc/persistent/utr-enhanced/v05'
+token_path = v05 / 'auth-token'
+secret_path = v05 / 'auth-secret'
+page = b'<!doctype html><title>UTR Enhanced 0.9 Beta 2</title>\n'
+auth = ''
+presented = ''
+for header in headers:
+    low = header.lower()
+    if low.startswith('x-utr-auth:'):
+        auth = header.split(':', 1)[1].strip()
+    elif low.startswith('authorization:'):
+        presented = header.split(':', 1)[1].strip()
+        if presented.lower().startswith('basic '):
+            presented = presented.split(' ', 1)[1].strip()
+
+def emit(code, body=b''):
+    if out and out != '/dev/null':
+        Path(out).write_bytes(body)
+    sys.stdout.write(str(code) + '\n')
+    sys.exit(0)
+
+if url == 'http://127.0.0.1:8080/':
+    token = token_path.read_bytes() if token_path.is_file() else b''
+    if not secret_path.is_file():
+        log('loop missing')
+        emit(401)
+    secret = secret_path.read_bytes().decode()
+    if auth and token and auth.encode() == token:
+        log('loop verifier')
+        emit(401)
+    if auth == secret:
+        log('loop ok')
+        emit(200, page)
+    log('loop reject')
+    emit(401)
+
+if url in ('https://192.168.29.1:8443/', 'https://192.168.29.1:8443'):
+    if auth:
+        log('lan secret')
+        emit(401)
+    if presented:
+        log('lan authorization')
+        emit(401)
+    if token_path.is_file():
+        raw = token_path.read_bytes()
+        if not (raw.startswith(b'p2$') or raw.startswith(b's1$')):
+            (root / 'sim' / 'legacy-token').write_bytes(raw)
+            token_path.write_bytes(b'p2$' + b'ab' * 16 + b'$' + b'cd' * 32)
+            os.chmod(token_path, 0o600)
+        if not secret_path.is_file():
+            secret_path.write_bytes(b'11' * 32)
+            os.chmod(secret_path, 0o600)
+    else:
+        log('lan no-token')
+        emit(503)
+    log('lan 303')
+    emit(303)
+sys.stderr.write('unexpected url %s\n' % url)
+sys.exit(4)
+'''
+
+ROUTER_PY = r'''#!/usr/bin/python3
+import os, shutil, sys
+from pathlib import Path
+name = Path(sys.argv[0]).name
+root = Path(os.environ.get('MOCK_ROOT', '/'))
+
+def cfgmtd():
+    mode = src = prefix = None
+    args = sys.argv[1:]
+    i = 0
+    while i < len(args):
+        a = args[i]
+        if a in ('-w', '-r'):
+            mode = a
+        elif a == '-f':
+            src = args[i + 1]
+            i += 1
+        elif a == '-p':
+            prefix = args[i + 1]
+            i += 1
+        else:
+            sys.stderr.write('bad cfgmtd arg %s\n' % a)
+            sys.exit(2)
+        i += 1
+    log = root / 'sim' / 'cfgmtd.log'
+    log.parent.mkdir(parents=True, exist_ok=True)
+    with log.open('a') as fh:
+        fh.write(' '.join(sys.argv[1:]) + '\n')
+    flash = root / 'sim' / 'flash'
+    if mode == '-w':
+        if prefix.rstrip('/') != '/etc':
+            sys.exit(2)
+        if (root / 'sim' / 'fail-write').exists():
+            sys.exit(1)
+        if flash.exists():
+            shutil.rmtree(flash)
+        shutil.copytree(root / 'etc/persistent', flash / 'persistent')
+        shutil.copy2(src, flash / 'system.cfg')
+        return
+    if mode == '-r':
+        dest = Path(prefix)
+        shutil.copytree(flash / 'persistent', dest / 'persistent')
+        shutil.copy2(flash / 'system.cfg', src)
+        return
+    sys.exit(2)
+
+if name == 'cfgmtd':
+    cfgmtd()
+elif name == 'netstat':
+    if (root / 'sim' / 'listeners-up').exists():
+        print('tcp        0      0 192.168.29.1:8443      0.0.0.0:*               LISTEN')
+        print('tcp        0      0 127.0.0.1:8080         0.0.0.0:*               LISTEN')
+elif name == 'pidof':
+    custom = {'utr40-render', 'utr40-guard', 'utr94-boot'}
+    if any(arg in custom for arg in sys.argv[1:]):
+        sys.exit(1)
+    ids = {'lcm-display': '123', 'ulcmd': '124'}
+    found = [ids[arg] for arg in sys.argv[1:] if arg in ids]
+    if not found:
+        sys.exit(1)
+    print(' '.join(found))
+elif name == 'ip':
+    print('    inet 192.168.29.1/24 brd 192.168.29.255 scope global br-lan')
+elif name == 'iwpriv':
+    dev = sys.argv[1] if len(sys.argv) > 1 else 'ath0'
+    print('%s get_hide_ssid:0' % dev)
+elif name == 'ethtool':
+    print('generic-receive-offload: off')
+elif name in ('iptables', 'ip6tables'):
+    sys.exit(1)
+else:
+    sys.stderr.write('unexpected router command %s\n' % name)
+    sys.exit(2)
+'''
+
+ENTER_SH = r'''#!/bin/bash
+set -euo pipefail
+fake=$1
+cmd=$2
+mount --bind /bin "$fake/bin"
+mount --bind /lib "$fake/lib"
+mount --bind /lib64 "$fake/lib64"
+mount --bind /usr/bin "$fake/usr/bin"
+mount --bind /usr/lib "$fake/usr/lib"
+if [ -d /usr/lib64 ]; then mount --bind /usr/lib64 "$fake/usr/lib64"; fi
+mount --bind /etc/alternatives "$fake/etc/alternatives"
+mount --bind /dev/null "$fake/dev/null"
+mount --bind /dev/null "$fake/dev/fb0"
+exec chroot "$fake" /usr/bin/env -i PATH=/opt/mock/bin:/usr/bin:/bin MOCK_ROOT=/ HOME=/tmp /bin/bash -c "$cmd"
+'''
+
+SSH_PY = r'''#!/usr/bin/python3
+import os, subprocess, sys
+from pathlib import Path
+fake = Path(os.environ['STOCK90_FAKE'])
+args = sys.argv[1:]
+pos = []
+i = 0
+while i < len(args):
+    if args[i] == '-o':
+        i += 2
+        continue
+    if args[i].startswith('-'):
+        i += 1
+        continue
+    pos.append(args[i])
+    i += 1
+if len(pos) != 2 or pos[0] != 'utr':
+    sys.stderr.write('unexpected ssh args %r\n' % sys.argv)
+    sys.exit(2)
+cmd = pos[1]
+with (fake / 'sim' / 'ssh.log').open('a') as fh:
+    fh.write(cmd.replace('\n', ' | ')[:500] + '\n')
+data = b'' if sys.stdin.isatty() else sys.stdin.buffer.read()
+proc = subprocess.run(
+    ['unshare', '--user', '--map-root-user', '--mount', 'bash', str(fake / 'sim' / 'enter.sh'), str(fake), cmd],
+    input=data)
+if 'nohup' in cmd and 'service.sh' in cmd and proc.returncode == 0:
+    stamp = fake / 'sim' / 'listeners-up'
+    for _ in range(50):
+        if stamp.exists():
+            break
+        import time
+        time.sleep(0.05)
+    if not stamp.exists():
+        sys.exit(1)
+sys.exit(proc.returncode)
+'''
+
+SCP_PY = r'''#!/usr/bin/python3
+import os, shutil, sys
+from pathlib import Path
+fake = Path(os.environ['STOCK90_FAKE'])
+args = sys.argv[1:]
+files = []
+i = 0
+while i < len(args):
+    a = args[i]
+    if a in ('-q', '-O', '-r'):
+        i += 1
+        continue
+    if a == '-o':
+        i += 2
+        continue
+    files.append(a)
+    i += 1
+dest_spec = files[-1]
+sources = files[:-1]
+
+def resolve(spec):
+    if spec.startswith('utr:'):
+        rel = spec[4:]
+        if not rel.startswith('/'):
+            sys.exit(2)
+        return fake / rel[1:]
+    return Path(spec)
+
+dest = resolve(dest_spec)
+dest_dir = dest_spec.endswith('/') or dest.is_dir()
+log = fake / 'sim' / 'scp.log'
+with log.open('a') as fh:
+    for src_spec in sources:
+        src = resolve(src_spec)
+        target = dest / src.name if dest_dir else dest
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(src, target)
+        fh.write('%s -> %s\n' % (src_spec, dest_spec))
+'''
+
+CURL_WRAP = r'''#!/usr/bin/python3
+import os, sys
+os.environ['MOCK_ROOT'] = os.environ['STOCK90_FAKE']
+os.execv(sys.executable, [sys.executable, os.environ['STOCK90_CURL'], *sys.argv[1:]])
+'''
+
+
+def write_exec(path, text):
+    path.write_text(text)
+    path.chmod(0o755)
+
+
+def build_bundle(path):
+    v05 = path / 'v05'
+    v05.mkdir(parents=True)
+    (v05 / 'utr-web.gz').write_bytes(gzip.compress(PAGE))
+    (v05 / 'utr-gateway-lan').write_bytes(b'not-a-router-binary\n')
+    scripts = [
+        'status.sh', 'action.sh', 'apply.sh', 'scan11.sh', 'recovery11.sh',
+        'connect20.sh', 'scan20.sh', 'display30.sh', 'tools30.sh', 'lcd-recover40.sh',
+    ]
+    for name in scripts:
+        (v05 / name).write_text('#!/bin/sh\nexit 0\n')
+    (v05 / 'health09.sh').write_text(
+        '#!/bin/sh\n# UTR_RC3_GUARD_BEGIN\ncase "${1:-}" in --guard-only|--guard-check) exit 0;; esac\nexit 0\n'
+    )
+    (path / 'service.sh').write_text('#!/bin/sh\ntouch /sim/listeners-up\nexit 0\n')
+    with (path / 'SHA256SUMS').open('w') as sums:
+        subprocess.run(
+            [sys.executable, str(ROOT / 'tools/runtime-manifest.py')],
+            cwd=path, check=True, stdout=sums,
+        )
+
+
+def prepare_fake(fake):
+    for rel in (
+        'etc/persistent', 'tmp', 'proc/123', 'proc/124', 'dev', 'bin', 'lib', 'lib64',
+        'usr/bin', 'usr/lib', 'usr/lib64', 'usr/etc', 'etc/alternatives', 'opt/mock/bin', 'sim', 'sbin',
+    ):
+        (fake / rel).mkdir(parents=True, exist_ok=True)
+    (fake / 'proc/123/status').write_text('State:\tS (sleeping)\n')
+    (fake / 'proc/124/status').write_text('State:\tS (sleeping)\n')
+    (fake / 'proc/mtd').write_text('mtd10: 00100000 00010000 "cfg"\n')
+    (fake / 'etc/version').write_text('BZ.6.6.118\n')
+    (fake / 'etc/passwd').write_text('root:x:0:0:root:/root:/bin/bash\n')
+    (fake / 'etc/group').write_text('root:x:0:\n')
+    (fake / 'etc/nsswitch.conf').write_text('passwd: files\ngroup: files\n')
+    cfg = 'cron.status=disabled\n' + '\n'.join(V6) + '\n'
+    (fake / 'tmp/system.cfg').write_text(cfg)
+    api = fake / 'usr/etc/utr_api.sh'
+    api.write_text('#!/bin/sh\nexit 0\n')
+    api.chmod(0o755)
+    for name in ('null', 'fb0', 'urandom'):
+        (fake / 'dev' / name).touch()
+    mock = fake / 'opt/mock/bin'
+    write_exec(mock / 'curl', CURL_PY)
+    write_exec(mock / 'router.py', ROUTER_PY)
+    for name in ('iptables', 'ip6tables', 'netstat', 'pidof', 'ip', 'iwpriv', 'ethtool', 'cfgmtd'):
+        (mock / name).symlink_to('router.py')
+    write_exec(fake / 'sim/enter.sh', ENTER_SH)
+
+
+def host_bin(fake, directory):
+    write_exec(directory / 'ssh', SSH_PY)
+    write_exec(directory / 'scp', SCP_PY)
+    write_exec(directory / 'curl', CURL_WRAP)
+    env = os.environ.copy()
+    env['PATH'] = str(directory) + os.pathsep + env['PATH']
+    env['STOCK90_FAKE'] = str(fake)
+    env['STOCK90_CURL'] = str(fake / 'opt/mock/bin/curl')
+    env['HOME'] = str(directory.parent / 'home')
+    (directory.parent / 'home').mkdir()
+    return env
+
+
+def run(cmd, env, check=True, timeout=180):
+    proc = subprocess.run(
+        cmd, env=env, text=True, capture_output=True, timeout=timeout, stdin=subprocess.DEVNULL,
+    )
+    if check and proc.returncode != 0:
+        extra = ''
+        sim = Path(env['STOCK90_FAKE']) / 'sim'
+        for name in ('ssh.log', 'curl.log', 'cfgmtd.log', 'scp.log'):
+            path = sim / name
+            if path.exists():
+                extra += '\n== %s\n%s' % (name, path.read_text()[-4000:])
+        raise SystemExit(
+            '%s failed (%s)\n%s\n%s%s' % (cmd, proc.returncode, proc.stdout[-4000:], proc.stderr[-4000:], extra)
+        )
+    return proc
+
+
+def secret_leaks(fake, home, secret):
+    allowed = {'auth-secret'}
+    roots = [fake / 'tmp', fake / 'sim', home]
+    for base in roots:
+        for path in base.rglob('*'):
+            if not path.is_file() or path.name in allowed:
+                continue
+            if secret in path.read_bytes():
+                return path
+    return None
+
+
+def main():
+    audit_credential_consumers()
+    require(len(P2) == 100 and len(SECRET) == 64, 'fixture lengths drifted')
+    with tempfile.TemporaryDirectory() as raw:
+        work = Path(raw)
+        fake = work / 'router'
+        bundle = work / 'bundle'
+        bins = work / 'bin'
+        fake.mkdir()
+        bins.mkdir()
+        prepare_fake(fake)
+        build_bundle(bundle)
+        env = host_bin(fake, bins)
+        install = str(ROOT / 'install.sh')
+        original_cfg = (fake / 'tmp/system.cfg').read_bytes()
+        run([install, 'check'], env)
+        run([install, 'trial', str(bundle), '--confirm-stock'], env)
+        token = (fake / 'etc/persistent/utr-enhanced/v05/auth-token').read_bytes()
+        legacy = (fake / 'sim/legacy-token').read_bytes()
+        secret_path = fake / 'etc/persistent/utr-enhanced/v05/auth-secret'
+        backups = list((Path(env['HOME']) / 'utr-private-backups').glob('stock90-*'))
+        require(len(backups) == 1, 'expected one private backup')
+        pw = (backups[0] / 'admin-password').read_text().strip()
+        require(base64.b64decode(legacy, validate=True) == b'admin:' + pw.encode(), 'legacy bearer does not match the backup password')
+        require(len(legacy) == 72, 'legacy bearer was %s bytes' % len(legacy))
+        require(token == P2, 'auth-token was not migrated to the p2$ verifier')
+        try:
+            base64.b64decode(token, validate=True)
+        except binascii.Error:
+            pass
+        else:
+            raise SystemExit('migrated verifier still decodes as Base64')
+        require(secret_path.read_bytes() == SECRET, 'loopback secret was not created')
+        require(stat.S_IMODE(secret_path.stat().st_mode) == 0o600, 'auth-secret mode is not 0600')
+        require(stat.S_IMODE((fake / 'etc/persistent/utr-enhanced/v05/auth-token').stat().st_mode) == 0o600, 'auth-token mode is not 0600')
+        require(not (fake / 'sim/flash').exists(), 'trial wrote flash')
+        require(not (fake / 'etc/persistent/utr-enhanced/stock90-cron').exists(), 'trial wrote the cron marker')
+        require(secret_leaks(fake, Path(env['HOME']), SECRET) is None, 'auth-secret left the router filesystem')
+        require('auth-secret' not in (fake / 'sim/scp.log').read_text(), 'scp copied auth-secret')
+        (fake / 'sim/fail-write').write_text('1\n')
+        refused = run([install, 'commit', '--confirm-flash'], env, check=False)
+        require(refused.returncode != 0, 'refused flash write still exited 0')
+        require('Bad token format' not in refused.stdout + refused.stderr, 'commit still rejects the verifier')
+        require('Loopback dashboard authentication failed' not in refused.stdout + refused.stderr, refused.stderr)
+        require('PASS certificate-verified HTTPS, loopback dashboard, and listener bindings' in refused.stdout, 'refused commit did not verify the dashboard')
+        require('PASS flash readback' not in refused.stdout, 'failed cfgmtd still reported readback')
+        require((fake / 'tmp/system.cfg').read_bytes() == original_cfg, 'failed cfgmtd left the new system.cfg in place')
+        require(not (fake / 'sim/flash').exists(), 'failed cfgmtd kept a flash snapshot')
+        # The installer records the previous cron state before cfgmtd. A refused
+        # write leaves that marker. Remove it so the next commit is a clean one.
+        cron = fake / 'etc/persistent/utr-enhanced/stock90-cron'
+        require(cron.is_file(), 'refused commit did not record the previous cron state')
+        cron.unlink()
+        (fake / 'sim/fail-write').unlink()
+        committed = run([install, 'commit', '--confirm-flash'], env)
+        require('PASS flash readback' in committed.stdout, 'commit did not read flash back')
+        flash_token = (fake / 'sim/flash/persistent/utr-enhanced/v05/auth-token').read_bytes()
+        flash_secret = (fake / 'sim/flash/persistent/utr-enhanced/v05/auth-secret').read_bytes()
+        require(flash_token == token and flash_secret == SECRET, 'flash readback bytes differ from the live verifier or secret')
+        flashed_cfg = (fake / 'sim/flash/system.cfg').read_text()
+        for line in V6:
+            require(line in flashed_cfg, 'native ip6tables entry missing after commit: ' + line)
+        require('cron.1.job.1.cmd=/etc/persistent/utr-enhanced/service.sh' in flashed_cfg, 'cron command missing from flash')
+        writes = (fake / 'sim/cfgmtd.log').read_text().count('-w')
+        # Reboot restores the flashed tree and drops runtime listeners.
+        stamp = fake / 'sim/listeners-up'
+        stamp.unlink()
+        for child in (fake / 'tmp').iterdir():
+            if child.is_dir():
+                shutil.rmtree(child)
+            else:
+                child.unlink()
+        live = fake / 'etc/persistent'
+        shutil.rmtree(live)
+        shutil.copytree(fake / 'sim/flash/persistent', live)
+        (fake / 'tmp/system.cfg').write_bytes((fake / 'sim/flash/system.cfg').read_bytes())
+        require(not stamp.exists(), 'listeners stayed up across the simulated reboot')
+        run([bins / 'ssh', '-T', 'utr', '/etc/persistent/utr-enhanced/service.sh'], env)
+        require(stamp.exists(), 'service.sh did not restart listeners after reboot')
+        require((live / 'utr-enhanced/v05/auth-token').read_bytes() == P2, 'reboot did not restore the verifier')
+        require((live / 'utr-enhanced/v05/auth-secret').read_bytes() == SECRET, 'reboot did not restore auth-secret')
+        again = run([install, 'commit', '--confirm-flash'], env, check=False)
+        require(again.returncode != 0, 'second commit ignored the existing cron marker')
+        require('PASS certificate-verified HTTPS, loopback dashboard, and listener bindings' in again.stdout, 'post-reboot verification failed')
+        require('Bad token format' not in again.stdout + again.stderr, 'post-reboot verification rejected the verifier')
+        require('PASS flash readback' not in again.stdout, 'second commit wrote flash again')
+        require((fake / 'sim/cfgmtd.log').read_text().count('-w') == writes, 'post-reboot commit called cfgmtd -w')
+        curl_log = (fake / 'sim/curl.log').read_text()
+        require('lan authorization' not in curl_log, 'installer sent Authorization to the LAN listener')
+        require('lan secret' not in curl_log, 'installer sent auth-secret to the LAN listener')
+        require('loop verifier' not in curl_log and 'loop reject' not in curl_log, 'loopback auth was rejected during the install')
+        require(curl_log.count('lan 303') >= 3 and curl_log.count('loop ok') >= 3, curl_log)
+        # Negative: the verifier and a wrong secret are not the loopback credential.
+        curl = str(fake / 'opt/mock/bin/curl')
+        neg = os.environ.copy()
+        neg['MOCK_ROOT'] = str(fake)
+        wrong = work / 'wrong.cfg'
+        wrong.write_text('header = "X-UTR-Auth: %s"\n' % ('22' * 32))
+        os.chmod(wrong, 0o600)
+        proc = subprocess.run([curl, '-K', str(wrong), '-o', str(work / 'body'), '-w', '%{http_code}', 'http://127.0.0.1:8080/'], env=neg, text=True, capture_output=True, check=True)
+        require(proc.stdout.strip() == '401', 'wrong secret was accepted')
+        verifier = work / 'verifier.cfg'
+        verifier.write_text('header = "X-UTR-Auth: %s"\n' % P2.decode())
+        os.chmod(verifier, 0o600)
+        proc = subprocess.run([curl, '-K', str(verifier), '-o', str(work / 'body'), '-w', '%{http_code}', 'http://127.0.0.1:8080/'], env=neg, text=True, capture_output=True, check=True)
+        require(proc.stdout.strip() == '401', 'stored verifier was accepted on loopback')
+        good = work / 'good.cfg'
+        good.write_text('header = "X-UTR-Auth: %s"\n' % SECRET.decode())
+        os.chmod(good, 0o600)
+        body = work / 'page'
+        proc = subprocess.run([curl, '-K', str(good), '-o', str(body), '-w', '%{http_code}', 'http://127.0.0.1:8080/'], env=neg, text=True, capture_output=True, check=True)
+        require(proc.stdout.strip() == '200' and b'0.9 Beta 2' in body.read_bytes(), 'valid loopback secret did not return the dashboard')
+        proc = subprocess.run([curl, '-H', 'X-UTR-Auth: ' + SECRET.decode(), '-o', '/dev/null', '-w', '%{http_code}', 'https://192.168.29.1:8443/'], env=neg, text=True, capture_output=True, check=True)
+        require(proc.stdout.strip() == '401', 'auth-secret was accepted on the LAN listener')
+        secret_path.rename(secret_path.with_name('auth-secret.aside'))
+        remote = stock_loopback()
+        missing = run([bins / 'ssh', '-T', 'utr', remote], env, check=False)
+        require(missing.returncode != 0, 'missing auth-secret still authenticated')
+        secret_path.with_name('auth-secret.aside').rename(secret_path)
+        require(secret_leaks(fake, Path(env['HOME']), SECRET) is None, 'negative checks left auth-secret outside the router files')
+    print('PASS simulated stock trial, verifier migration, commit, flash readback, and reboot')
+
+
+def stock_loopback():
+    text = (ROOT / 'tools/stock90.sh').read_text()
+    start = text.index("code=$(r 'set -euo pipefail\n")
+    body = text[start + len("code=$(r '"):]
+    end = body.index("\n') || fail 'Loopback dashboard authentication failed'")
+    return body[:end]
+
+
+if __name__ == '__main__':
+    main()

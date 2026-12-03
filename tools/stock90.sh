@@ -37,20 +37,38 @@ sizecheck(){
 }
 verify_web(){
  scp -q -O "$TARGET:$B/v05/utr.crt" "$S/cert"
- token=$(r "cat '$B/v05/auth-token'"); [[ "$token" =~ ^[A-Za-z0-9+/]{40,100}={0,2}$ ]] || fail 'Bad token format'
- printf 'header = "Authorization: Basic %s"\n' "$token" > "$S/auth"; unset token
  local url=https://192.168.29.1:8443
  local opts=(--silent --show-error --max-time 30 --cacert "$S/cert")
- local ready=0
+ local ready=0 code
  for ((i=0;i<30;i++)); do
    if [[ $(curl "${opts[@]}" --connect-timeout 3 --max-time 5 -o /dev/null -w '%{http_code}' "$url/" 2>/dev/null) == 303 ]]; then ready=1; break; fi
    sleep 2
  done
  ((ready)) || fail "Certificate-verified HTTPS did not become ready"
- [[ $(curl "${opts[@]}" -H "X-UTR-API: 1" -K "$S/auth" -o "$S/page" -w '%{http_code}' "$url/") == 200 ]]
+ # auth-token is a p2$ verifier after the gateway reads a legacy bearer.
+ # It is not a Basic credential. The dashboard page is fetched on the router
+ # from 127.0.0.1:8080 with X-UTR-Auth. auth-secret is not copied here and is
+ # not sent to the LAN listener.
+ code=$(r 'set -euo pipefail
+umask 077
+B=/etc/persistent/utr-enhanced/v05
+cat "$B/auth-secret" | grep -Eq "^[0-9a-f]{40,100}$"
+cfg=$(mktemp /tmp/utr90-loop.XXXXXX)
+printf "header = \"X-UTR-Auth: " > "$cfg"
+cat "$B/auth-secret" >> "$cfg"
+printf "\"\n" >> "$cfg"
+chmod 600 "$cfg"
+code=$(curl --silent --show-error --max-time 30 -K "$cfg" -o /tmp/utr90-page -w "%{http_code}" http://127.0.0.1:8080/)
+rm -f "$cfg"
+printf "%s\n" "$code"
+test "$code" = 200
+') || fail 'Loopback dashboard authentication failed'
+ [[ "$code" == 200 ]] || fail 'Loopback dashboard authentication failed'
+ scp -q -O "$TARGET:/tmp/utr90-page" "$S/page"
+ r 'rm -f /tmp/utr90-page'
  grep -q '0.9 Beta 2' "$S/page"
  r 'netstat -lnt | grep -q "192.168.29.1:8443" && netstat -lnt | grep -q "127.0.0.1:8080"'
- echo 'PASS authenticated HTTPS and listener bindings'
+ echo 'PASS certificate-verified HTTPS, loopback dashboard, and listener bindings'
 }
 case "$MODE" in
  check) preflight; r 'test ! -e /etc/persistent/utr-enhanced && ! iptables -L UTR_V05 -n >/dev/null 2>&1 && ! iptables -L UTR_RC3 -n >/dev/null 2>&1 && ! ip6tables -L UTR_RC3 -n >/dev/null 2>&1 && ! netstat -lnt | grep -Eq ":(8443|8080)[[:space:]]" && ! grep -Fq /etc/persistent/utr-enhanced /tmp/system.cfg && { [ ! -f /etc/persistent/profile ] || ! grep -Fq /etc/persistent/utr-enhanced /etc/persistent/profile; }'; echo 'PASS stock preflight';;
@@ -106,7 +124,7 @@ case "$MODE" in
   printf '%s\n' "$old" | r 'umask 077; cat > /etc/persistent/utr-enhanced/stock90-cron'
   sizecheck
   r 'set -e; cmp -s /tmp/system.cfg /tmp/utr90-before.cfg; cp /tmp/utr90-after.cfg /tmp/system.cfg; if ! cfgmtd -f /tmp/system.cfg -w -p /etc/; then cp /tmp/utr90-before.cfg /tmp/system.cfg; exit 1; fi; rm -f /tmp/utr90-before.cfg /tmp/utr90-after.cfg'
-  r 'set -e; umask 077; V=$(mktemp -d /tmp/utr90-verify.XXXXXX); trap '\''rm -rf "$V"'\'' EXIT; cfgmtd -r -f "$V/system.cfg" -p "$V/" >/dev/null; grep -Fx "cron.1.job.1.cmd=/etc/persistent/utr-enhanced/service.sh" "$V/system.cfg"; for f in service.sh stock90-owner stock90-cron v05/utr-web.gz v05/utr-gateway-lan v05/lcd-recover40.sh v05/auth-token v05/utr.key; do cmp -s "/etc/persistent/utr-enhanced/$f" "$V/persistent/utr-enhanced/$f"; done'
+  r 'set -e; umask 077; V=$(mktemp -d /tmp/utr90-verify.XXXXXX); trap '\''rm -rf "$V"'\'' EXIT; cfgmtd -r -f "$V/system.cfg" -p "$V/" >/dev/null; grep -Fx "cron.1.job.1.cmd=/etc/persistent/utr-enhanced/service.sh" "$V/system.cfg"; for f in service.sh stock90-owner stock90-cron v05/utr-web.gz v05/utr-gateway-lan v05/lcd-recover40.sh v05/auth-token v05/auth-secret v05/utr.key; do cmp -s "/etc/persistent/utr-enhanced/$f" "$V/persistent/utr-enhanced/$f"; done'
   echo 'PASS flash readback. Reboot validation still required.';;
  remove)
   [[ ${2:-} == --confirm-remove ]] || fail 'Usage: stock90.sh remove --confirm-remove'
