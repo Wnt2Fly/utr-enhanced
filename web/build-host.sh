@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
-# Cross-compile utr-web and utr-gateway-lan from tracked sources.
-# Replays the local compile section of web/utr-v90-install.sh, then replays
-# the checked-in shell-script installers. Does not SSH and does not read auth.h.
+# Cross-compile utr-web and utr-gateway-lan from src/shipped.
+# The compiler lines are the tail of web/utr-v90-install.sh, unchanged.
+# Shell scripts still come from web/replay-runtime.py.
+# Does not SSH and does not read auth.h.
 set -euo pipefail
 umask 077
 
 WEB=$(cd "$(dirname "$0")" && pwd)
 REPO=$(cd "$WEB/.." && pwd)
 OUT=$REPO/build/host
-INSTALLER=$WEB/utr-v90-install.sh
 CC_BIN=${CC:-arm-linux-gnueabihf-gcc}
 
 if ! command -v "$CC_BIN" >/dev/null 2>&1; then
@@ -22,35 +22,16 @@ command -v gzip >/dev/null
 mkdir -p "$OUT"
 find "$OUT" -mindepth 1 -maxdepth 1 -exec rm -rf {} +
 
-python3 - "$INSTALLER" "$OUT/compile.sh" <<'PY'
+python3 - "$REPO" "$OUT" <<'PY'
 import sys
 from pathlib import Path
-src = Path(sys.argv[1]).read_text()
-start_mark = 'cp "$ROOT/gateway.c" "$ROOT/gateway-stub.c" .\n'
-end_mark = "cat > display30.sh <<'DISPLAY'\n"
-start = src.find(start_mark)
-end = src.find(end_mark)
-if start < 0 or end < 0 or end <= start:
-    raise SystemExit('utr-v90-install.sh compile section not found')
-body = src[start:end]
-if 'ssh ' in body or 'scp ' in body or '../original' in body or 'utr:' in body:
-    raise SystemExit('refusing compile section that reaches the router')
-needles = (
-    'CC=arm-linux-gnueabihf-gcc\n',
-    '-o utr-web backend.c\n',
-    '-o utr-gateway-lan gateway.c gateway-stub.so\n',
-    'python3 "$ROOT/patch-gateway90.py" gateway.c\n',
-)
-for needle in needles:
-    if needle not in body:
-        raise SystemExit('compile section is missing expected step: ' + needle.strip())
-Path(sys.argv[2]).write_text(body)
+repo = Path(sys.argv[1])
+sys.path.insert(0, str(repo / 'tools'))
+import shipped_sources
+shipped_sources.compile_canonical(Path(sys.argv[2]))
 PY
 
-export ROOT="$WEB"
 cd "$OUT"
-bash -euo pipefail compile.sh
-
 test -f utr-web
 test -f utr-web.gz
 test -f utr-gateway-lan
