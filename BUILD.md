@@ -41,7 +41,7 @@ From the repository root:
 ./web/build-host.sh
 ```
 
-The script stops before any SSH or router copy. On success it prints the compiler version line and:
+The script compiles the tracked files in `src/shipped/` with the compiler lines from `web/utr-v90-install.sh`. `tools/test-shipped-source.py` checks those files against a fresh run of that installer's compile section. When `arm-linux-gnueabihf-gcc` is installed, the same test checks that rebuilding `src/shipped/` matches the binaries from that section. The script then replays the shell installers. It stops before any SSH or router copy. On success it prints the compiler version line and:
 
 ```text
 Built build/host/utr-web
