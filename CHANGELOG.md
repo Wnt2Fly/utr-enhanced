@@ -8,7 +8,7 @@ These observations are from the development router. They are not results from `t
 
 The runtime was built from `36fa740`. The installer was `a788ff7`. A Beta 2 trial passed certificate-verified HTTPS, loopback authentication after the `p2$` migration, both listeners, the IPv4 and IPv6 guards, and all seven native `ip6tables.*` entries. Native IPv4 and IPv6 firewall configuration matched the sorted factory-reset baseline. Removing an earlier RC4 trial left `/tmp/utr90-removed`. The next commit exited with no message because that installer required the path to be absent. The directory was archived by hand, and `install.sh commit --confirm-flash` then exited 0. An independent `cfgmtd` readback matched that same factory-reset baseline for the native IPv4 and IPv6 firewall entries.
 
-A warm reboot and a later cold power cycle of that committed installation both kept all seven native `ip6tables.*` entries. `cfgmtd` readback again matched the factory-reset native firewall baseline. Enhanced started from cron with no manual step. The IPv4 and IPv6 guards both reported protected. The `UTR_RC3` jump was first in the IPv6 INPUT chain. Native IPv6 WAN DROP rules remained. The Enhanced IPv6 guard dropped TCP 22, 8080, and 8443 off `lo` and `br-lan`. HTTP stayed on `127.0.0.1:8080`. HTTPS stayed on `192.168.29.1:8443`. No successful WAN IPv6 SSH connection was observed on either restart. Browser authentication passed. WAN TCP checks for IPv4 and IPv6 on ports 22, 8080, and 8443 also passed. Those checks are not the boot procedure in `docs/WAN-BOOT-SSH.md`. Polling does not prove there is no arbitrarily short window. The previously recorded config loss and boot exposure were not reproduced on this clean installation. The cause of the earlier missing native IPv6 configuration was not identified. This does not resolve `REG-WAN-SSH-BOOT`.
+A warm reboot and a later cold power cycle of that committed installation both kept all seven native `ip6tables.*` entries. `cfgmtd` readback again matched the factory-reset native firewall baseline. Enhanced started from cron with no manual step. The IPv4 and IPv6 guards both reported protected. The `UTR_RC3` jump was first in the IPv6 INPUT chain. Native IPv6 WAN DROP rules remained. The Enhanced IPv6 guard dropped TCP 22, 8080, and 8443 off `lo` and `br-lan`. HTTP stayed on `127.0.0.1:8080`. HTTPS stayed on `192.168.29.1:8443`. No successful WAN IPv6 SSH connection was observed on either restart. Browser authentication passed. WAN TCP checks for IPv4 and IPv6 on ports 22, 8080, and 8443 also passed. Those WAN TCP checks are the six steady-state IPv4 and IPv6 management port tests, and they passed. `REG-WAN-SSH-BOOT` stays an open historical finding. Exposure was observed on an earlier development configuration where native IPv6 firewall configuration was missing. Cause and attribution remain undetermined. Factory-reset stock firmware did not reproduce the exposure. This record does not call it a stock-firmware vulnerability. No disclosure process is underway. Polling cannot exclude short windows. The finding was not reproduced on this hardware-tested configuration. See `docs/WAN-BOOT-SSH.md`.
 
 ### Corrected installer, physical hardware, firmware BZ.6.6.118
 
@@ -16,7 +16,7 @@ This run used the removal-backup installer. It is not a result from `tools/test-
 
 Removal of the committed Beta 2 installation exited 0. The backup directory was `/tmp/utr90-removed.GHCPIe`. Stock preflight then exited 0. A fresh trial, with no reboot between removal and trial, exited 0. Commit with that backup still present exited 0. The flash write and the installer's readback passed. The backup was still present afterward. No directory was archived by hand. All seven native `ip6tables.*` entries were preserved. The diff of the native IPv4 and IPv6 firewall configuration against the sorted factory-reset baseline was empty. Both guards reported protected. Cron startup was the expected record. The storage projection was 323231 bytes, and 343231 bytes with the reserve, inside the 400000-byte budget.
 
-The removal-backup lifecycle defect is hardware-validated as fixed on this run. An independent final flash readback passed. Native IPv4 and IPv6 firewall configuration was identical to the factory-reset baseline, and all seven native `ip6tables.*` entries were preserved. A final monitored reboot of this installation passed. Enhanced started automatically. Both guards reported protected. HTTP stayed on `127.0.0.1:8080` and HTTPS stayed on `192.168.29.1:8443`. No WAN IPv6 SSH exposure was observed on that restart. That observation is not the procedure in `docs/WAN-BOOT-SSH.md`. Polling does not prove there is no arbitrarily short window. The earlier missing native IPv6 configuration was not reproduced, and its cause is still unexplained. This does not resolve `REG-WAN-SSH-BOOT`.
+The removal-backup lifecycle defect is hardware-validated as fixed on this run. An independent final flash readback passed. Native IPv4 and IPv6 firewall configuration was identical to the factory-reset baseline, and all seven native `ip6tables.*` entries were preserved. A final monitored reboot of this installation passed. Enhanced started automatically. Both guards reported protected. HTTP stayed on `127.0.0.1:8080` and HTTPS stayed on `192.168.29.1:8443`. No WAN IPv6 SSH exposure was observed on that restart. Polling cannot exclude short windows. `REG-WAN-SSH-BOOT` stays an open historical finding and was not reproduced on this hardware-tested configuration. Cause and attribution remain undetermined. This record does not call it a stock-firmware vulnerability. No disclosure process is underway. See `docs/WAN-BOOT-SSH.md`.
 
 ### Installer change
 
@@ -49,9 +49,9 @@ Recorded on that trial before the version check failed:
 - All seven native `ip6tables.*` entries were still present.
 - Native and Enhanced firewall rules were both present.
 
-The earlier report of missing native IPv6 configuration was not reproduced. This note does not say that report is fixed. The next checkpoint is configuration persistence to flash and reboot. That checkpoint has not been run.
+The earlier report of missing native IPv6 configuration was not reproduced on that trial. The cause of that configuration loss remains undetermined. This note does not say the report is fixed. Later hardware results are in `docs/WAN-BOOT-SSH.md`.
 
-`REG-WAN-SSH-BOOT` stays open. The LAN SSH listen candidate stays a candidate.
+The LAN-bound SSH candidate remains experimental and undeployed. `REG-WAN-SSH-BOOT` stays an open historical finding.
 
 ### xtables lock during service startup
 
@@ -65,7 +65,7 @@ Those commands run after `health09.sh --guard-only` in the same pass. `web/utr-v
 
 `tools/ssh-lan-candidate.sh` rewrites a stock Dropbear port-22 listen from `-p 22` to `-p br-lan:22` and copies every other argument. It does not execute Dropbear, does not replace the stock binary, and does not write sshd keys or `system.ssh`. `tools/test-ssh-lan-candidate.py` is a host check. It is not a router result.
 
-The WAN IPv6 SSH boot window recorded below remains open. This candidate is not hardware-validated as a fix. Boot exposure is not gone. `docs/SSH-LAN-CANDIDATE.md` is the procedure and the limit of what this tree can persist. `docs/WAN-BOOT-SSH.md` is unchanged.
+The LAN-bound SSH candidate remains experimental and undeployed. It does not close `REG-WAN-SSH-BOOT`. `docs/SSH-LAN-CANDIDATE.md` is the candidate procedure. `docs/WAN-BOOT-SSH.md` is the finding.
 
 ## Unreleased — Configuration storage budget
 
@@ -91,49 +91,15 @@ This budget change is not a hardware retest of installation. The next installer 
 
 ## Unreleased — Release engineering
 
-Development and release rules are in `AGENTS.md`, `THREAT-MODEL.md`, `SECURITY.md`, `docs/RELEASE-CHECKLIST.md`, and `docs/SECURITY-TEST-PLAN.md`. GitHub Actions runs host quality gates only. Merging to `main` does not publish a release. The WAN IPv6 SSH boot window recorded below remains open.
+Development and release rules are in `AGENTS.md`, `THREAT-MODEL.md`, `SECURITY.md`, `docs/RELEASE-CHECKLIST.md`, and `docs/SECURITY-TEST-PLAN.md`. GitHub Actions runs host quality gates only. Merging to `main` does not publish a release. `REG-WAN-SSH-BOOT` stays an open historical finding (`docs/WAN-BOOT-SSH.md`).
 
-## Unreleased — WAN SSH boot window, second measurement
+## Unreleased — REG-WAN-SSH-BOOT
 
-The WAN IPv6 SSH boot window is still open. This is a second physical failure on the same development router. It is not a closure of the window. A post-boot firewall check is not a resolution, and this entry is not hardware-validated as a fix.
-
-Firmware BZ.6.6.118. The installed build included the LCD recovery helper and the 0.9 Public Beta 2 version labels. Dual-stack WAN reboot monitoring failed the same way as the earlier run. No pre-Dropbear control was in that build. IPv4 boot exposure is not proven closed. `REG-WAN-SSH-BOOT` stays open. A possible stock-firmware WAN SSH exposure during boot is under responsible disclosure. It is not a resolved UTR Enhanced bug. This entry does not publish a WAN address, connection counts, durations, timestamps, or probe steps.
-
-### Installed build
-
-There was no pre-Dropbear control in any tree this install could have contained. `e87e1c9` adds the LCD helper and does not change Dropbear. `9dc571f` documents the first measurement and writes `/tmp/utr93-boot-order` inside the minute-cron service loop, immediately before `UTR_RC3`. That file is a marker for a listener that is already up. It was not assumed to be deployed. `27e4b45` is the LCD hardware note and does not change the installer. If the device was last written by the `e87e1c9` installer, it has the helper and the late guard, without the marker. If the installer was run again after `9dc571f`, it has the marker as well. Neither image binds SSH to the LAN address before firmware init starts Dropbear.
-
-### No listener-level mitigation
-
-No supported persistent configuration in this repository, or in the captured stock notes, restricts native Dropbear to the LAN address before it starts. The installers do not execute Dropbear. They do not write `sshd.*` or `iptables.*`. They do not install `rc.prestart`, `rc.poststart`, or an inittab change. Unofficial access-point property lists mention `sshd.N.ifname`; that list is not a capture from this UTR, and a wrong interface can stop LAN SSH. `rc.poststart` on older AirOS runs after services. This change does not disable IPv6 and does not call `cfgmtd -n`. Minute-cron firewall repair stays late, and that approach is insufficient.
-
-### Stock firmware
-
-UTR Enhanced does not start Dropbear and does not change its command line. No UTR firewall command runs during the measured window, so the accepting socket is the native one. `docs/RC4.md` already says removal can restore the native firmware's previous management exposure, including IPv6 SSH. Stock init already has this exposure. This add-on fails to cover it until cron. A boot with this software removed was not measured, so the stock duration after the first minute is not known. The absence of observed IPv4 exposure in this run is not proof that IPv4 is closed.
-
-### Disclosure
-
-This warrants a private security disclosure to Ubiquiti. The disclosure was not sent. Do not publish a release from this result. Detail is in `docs/WAN-BOOT-SSH.md`.
-
-## Unreleased — WAN SSH during boot
-
-Monitoring during a reboot of the development router, firmware BZ.6.6.118, showed native WAN IPv6 SSH accepting connections before the management guard. SSH exposure stopped once the management firewall guard became effective. Ports 8080 and 8443 start after that guard.
-
-A sampled IPv4 reboot monitor is not proof of zero IPv4 boot exposure. `REG-WAN-SSH-BOOT` stays open. A possible stock-firmware WAN SSH exposure during boot is under responsible disclosure. It is not a resolved UTR Enhanced bug. This entry does not publish a WAN address, connection counts, durations, timestamps, or probe steps.
-
-### Limitation
-
-The tree has no startup hook that runs before native Dropbear. The persistent hook this project installs is minute cron (`* * * * *`) launching `service.sh`. That process applies `UTR_RC3` before the admin listeners and again on later passes. Dropbear is already accepting WAN IPv6 SSH by then. The open interval matches that minute boundary. `/etc/persistent/profile` is a login file and is not a boot hook. This tree does not install `rc.prestart`, `rc.poststart`, or an inittab change. `sshd.*` and `iptables.*` key names can be probed, but no captured UTR `system.cfg` shows a listen or firewall entry that native init applies before Dropbear, so this change does not write those keys.
-
-`UTR_RC3` still returns `lo` and `br-lan`, drops TCP 22, 8080, and 8443 on every other interface for both IPv4 and IPv6, and is put back at the front of `INPUT` when a later pass finds it missing or displaced. Forwarding, VPN, and IPv6 addressing are unchanged. That repair starts only after cron has launched the watchdog. The cron schedule is unchanged.
-
-The first watchdog pass now records `/tmp/utr93-boot-order` before it applies the chain. `ssh22=yes` means port 22 was already listening. That record is how a later boot shows the pre-Dropbear window is still open. It is not a closure of the window.
-
-This limitation is not hardware-validated as a fix. Boot exposure is not gone. The public note is `docs/WAN-BOOT-SSH.md`. It is not a reproduction guide.
+`REG-WAN-SSH-BOOT` stays an open historical finding. Exposure was observed on an earlier development configuration where native IPv6 firewall configuration was missing. Cause and attribution remain undetermined. Factory-reset stock firmware did not reproduce the exposure. This record does not call it a stock-firmware vulnerability. No disclosure process is underway. The current installation, removal, reinstallation, and flash persistence preserved all native firewall configuration entries. Warm and cold boots had zero observed successful WAN IPv6 SSH connections. All six steady-state IPv4 and IPv6 WAN management port tests passed. Polling cannot exclude short windows. The LAN-bound SSH candidate remains experimental and undeployed. The finding was not reproduced on the current hardware-tested configuration. The hardware record is above and in `docs/WAN-BOOT-SSH.md`. This entry does not publish a WAN address, connection counts, durations, timestamps, or probe steps. Editing this entry does not rewrite Git history.
 
 ## Unreleased — Independent LCD recovery
 
-Hardware testing of 0.9 Public Beta 2 confirmed a defect in custom LCD crash recovery. The Public Beta 2 hardware results later in this file are unchanged. One later run on the same development router, firmware BZ.6.6.118, is recorded below. It is a single 40-second simultaneous SIGKILL of both custom processes. It does not cover a renderer-only kill, other signals, reboot, or a repeated suite. The WAN IPv6 boot SSH window remains open (`docs/WAN-BOOT-SSH.md`).
+Hardware testing of 0.9 Public Beta 2 confirmed a defect in custom LCD crash recovery. The Public Beta 2 hardware results later in this file are unchanged. One later run on the same development router, firmware BZ.6.6.118, is recorded below. It is a single 40-second simultaneous SIGKILL of both custom processes. It does not cover a renderer-only kill, other signals, reboot, or a repeated suite. `REG-WAN-SSH-BOOT` stays an open historical finding (`docs/WAN-BOOT-SSH.md`).
 
 ### Confirmed defect
 
@@ -162,7 +128,7 @@ One 40-second test on the development router, firmware BZ.6.6.118. Both custom p
 - Continuous custom rendering restarted automatically within ten seconds, with new renderer and guard PIDs, and remained active for the rest of the 40-second test.
 - The previously confirmed simultaneous-crash recovery defect is resolved in this tested scenario.
 
-No other crash-recovery scenario was run. This result does not close the WAN IPv6 boot SSH window.
+No other crash-recovery scenario was run. This result does not close `REG-WAN-SSH-BOOT`.
 
 ## 0.9.0-beta.2 — Security, Reliability and Hardware Validation
 
@@ -284,8 +250,8 @@ Also observed on that router:
 - Successful automatic rollback during failed installations.
 - Successful reboot and application recovery.
 - Firewall rules remain deduplicated after reboot.
-- All six tested steady-state WAN IPv4/IPv6 management connections failed to connect. IPv6 route verification remains outstanding.
-- Sampled IPv4 reboot monitoring is not proof that the boot window accepts zero connections.
+- All six steady-state IPv4 and IPv6 WAN management port tests passed. IPv6 route verification remains outstanding.
+- `REG-WAN-SSH-BOOT` stays an open historical finding. Cause and attribution remain undetermined. Polling cannot exclude short windows.
 - Authentication lockout expired normally without restarting the gateway.
 - Latest persistent storage: 324,001 bytes, leaving 5,999 bytes beyond the 20,000-byte safety reserve.
 
@@ -294,7 +260,7 @@ Also observed on that router:
 - The HTTPS gateway runs with the router's root service privileges. This release does not add full privilege separation.
 - The gateway build still disables stack protection and still uses the router's native TLS libraries. The 100,000 PBKDF2 iterations were not timed on the Cortex-A7.
 - The wireless helper can still expose the uplink passphrase to native child processes.
-- Native firmware initialization can still open a gap before the service applies the firewall. The sampled reboot monitor above does not close that question. The early drop runs only when the v0.5 listener loop and the guard marker are present.
+- The management guard starts from minute cron. The sampled reboot monitor above does not close `REG-WAN-SSH-BOOT`. The early drop runs only when the v0.5 listener loop and the guard marker are present.
 - Dedicated slow-connection, rate-limiter, and broader crash-recovery tests are still outstanding. The integration script still skips native network changes, WAN ingress, and crash injection. One later 40-second simultaneous SIGKILL of both custom processes is recorded under Unreleased — Independent LCD recovery and is not part of these Beta 2 suites.
 - Fresh stock installation, trial, commit, and removal have not been validated on hardware.
 - Final reproducible release builds, signing, and packaging for this beta are outstanding. Pull request 8 did not publish a GitHub release.

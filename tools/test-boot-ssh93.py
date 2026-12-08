@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""REG-WAN-SSH-BOOT stays open, and public files do not carry a reproduction."""
+"""REG-WAN-SSH-BOOT stays an open historical finding, without a public reproduction."""
 from pathlib import Path
 import os
 import re
@@ -28,19 +28,12 @@ README = text('README.md')
 
 for needle in (
     'REG-WAN-SSH-BOOT',
-    'stays open',
-    'responsible disclosure',
-    'not a resolved UTR Enhanced bug',
-    'before native Dropbear',
-    'no pre-Dropbear control',
-    'was not sent',
+    'open historical finding',
+    'Cause and attribution remain undetermined',
+    'No disclosure process is underway',
+    'Polling cannot exclude short windows',
+    'not reproduced',
     'docs/WAN-BOOT-SSH.md',
-    'not hardware-validated',
-    'Boot exposure is not gone',
-    'Polling does not prove there is no arbitrarily short window',
-    'The cause of the earlier missing native IPv6 configuration was not identified',
-    'its cause is still unexplained',
-    'This does not resolve `REG-WAN-SSH-BOOT`',
     'Browser authentication passed',
     'hardware-validated as fixed on this run',
     'Unreleased — Release engineering',
@@ -55,32 +48,20 @@ wan = lcd[0]
 require('exposure is gone' not in wan.lower(), 'changelog claims the exposure is gone')
 require('vulnerability is fixed' not in wan.lower(), 'changelog claims the vulnerability is fixed')
 require('window is closed' not in wan.lower(), 'changelog claims the window is closed')
-require('is not hardware-validated as a fix' in wan, 'changelog lost the non-validation statement')
+require('open historical finding' in wan, 'changelog lost the open historical finding')
 
 for needle in (
     'REG-WAN-SSH-BOOT',
-    'stays open',
-    'responsible disclosure',
-    'not a resolved UTR Enhanced bug',
-    'not a reproduction guide',
-    'not a measurement log',
-    'minute cron',
-    'does not close',
-    'Boot exposure is not gone',
-    'not hardware-validated as a fix',
-    'IPv4 boot exposure is not proven closed',
-    'IPv6 is not disabled',
-    'Polling does not prove there is no arbitrarily short window',
-    'not identified',
-    'no pre-Dropbear control',
-    'not proof of zero IPv4',
-    '* * * * *',
-    '/etc/persistent/profile',
-    'rc.prestart',
-    'does not write `sshd.*`',
-    'cfgmtd -n',
-    'ssh22=yes',
-    'was not sent',
+    'open historical finding',
+    'Cause and attribution remain undetermined',
+    'Factory-reset stock firmware did not reproduce',
+    'does not call it a stock-firmware vulnerability',
+    'No disclosure process is underway',
+    'Polling cannot exclude short windows',
+    'not reproduced',
+    'Browser authentication passed',
+    '36fa740',
+    'BZ.6.6.118',
     'br-lan',
 ):
     require(needle in DOC, 'validation doc missing ' + needle)
@@ -103,9 +84,10 @@ require(boot_v05.index('/tmp/utr93-boot-order') < boot_v05.index('--guard-only')
 require('already started by firmware init' in boot_v05, 'boot block lost the Dropbear limit')
 require('rc.prestart' not in V05 and 'rc.poststart' not in V05, 'installer gained an unproven boot hook')
 
-require('REG-WAN-SSH-BOOT' in README and 'responsible disclosure' in README, 'README lost the disclosure statement')
-require('docs/WAN-BOOT-SSH.md' in README, 'README does not point at the boot note')
-require('not a resolved UTR Enhanced bug' in README, 'README lost the upstream distinction')
+require('REG-WAN-SSH-BOOT' in README and 'open historical finding' in README, 'README lost the finding')
+require('Cause and attribution remain undetermined' in README, 'README lost the undetermined attribution')
+require('No disclosure process is underway' in README, 'README lost the disclosure status')
+require('docs/WAN-BOOT-SSH.md' in README, 'README does not point at the finding')
 for path in (
     'AGENTS.md',
     'SECURITY.md',
@@ -116,8 +98,9 @@ for path in (
 ):
     body = text(path)
     require('REG-WAN-SSH-BOOT' in body, path + ' dropped the case id')
-    require('remains open' in body or 'stays open' in body or 'Status: open' in body, path + ' no longer says the case is open')
-    require('responsible disclosure' in body, path + ' dropped the disclosure statement')
+    require('open historical finding' in body, path + ' no longer states the open historical finding')
+    require('Cause and attribution remain undetermined' in body, path + ' lost the undetermined attribution')
+    require('No disclosure process is underway' in body, path + ' lost the disclosure status')
 require('within four seconds' in text('AGENTS.md'), 'AGENTS.md dropped the LCD hardware note')
 require('while true; do\n' in text('web/patch-lcd40.py'), 'LCD recovery anchor was edited')
 for path in ('web/utr-v05-install.sh', 'web/utr-v90-install.sh', 'web/patch-service90.py', 'tools/stock-config90.py', 'web/guard93.sh'):
@@ -135,12 +118,24 @@ FORBIDDEN = (
     re.compile(r'\d+\.\d{3}[- ]second'),
     re.compile(r'(?i)\bath5\b'),
     re.compile(r'(?i)WAN interface'),
-    re.compile(r'(?i)exposure window'),
+    re.compile(r'(?i)\bexposure window\b'),
+)
+REJECTED = (
+    'responsible disclosure',
+    'not a resolved UTR Enhanced bug',
+    'Boot exposure is not gone',
+    'disclosure was not sent',
+    'warrants a private security disclosure',
+    'Stock init already',
+    'possible stock-firmware',
 )
 for path in PUBLIC:
     body = path.read_text(errors='replace')
     for pattern in FORBIDDEN:
         require(pattern.search(body) is None, str(path.relative_to(ROOT)) + ' publishes reproduction detail')
+    low = body.lower()
+    for phrase in REJECTED:
+        require(phrase.lower() not in low, str(path.relative_to(ROOT)) + ' still says ' + phrase)
 
 with tempfile.TemporaryDirectory() as d:
     d = Path(d)
@@ -170,4 +165,4 @@ with tempfile.TemporaryDirectory() as d:
     third = subprocess.run(['sh', str(script)], env=env, capture_output=True, text=True)
     require(third.returncode == 0 and order.read_text() == 'before-guard ssh22=no uptime=42\n', order.read_text())
 
-print('PASS boot SSH limitation stays open without a public reproduction')
+print('PASS REG-WAN-SSH-BOOT stays an open historical finding without a public reproduction')

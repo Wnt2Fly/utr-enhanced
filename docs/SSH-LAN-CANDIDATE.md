@@ -1,6 +1,6 @@
 # LAN SSH listen candidate
 
-This is a candidate configuration for stock Dropbear on firmware `BZ.6.6.118`. It is not installed by this change. It was not run on a router. It does not retire `REG-WAN-SSH-BOOT`. `REG-WAN-SSH-BOOT` stays open. A possible stock-firmware WAN SSH exposure during boot is under responsible disclosure and is not a resolved UTR Enhanced bug. `docs/WAN-BOOT-SSH.md` is the public note. Boot exposure is not gone.
+This is a candidate configuration for stock Dropbear on firmware `BZ.6.6.118`. It is not installed by this change. It was not run on a router. The LAN-bound SSH candidate remains experimental and undeployed. It does not close `REG-WAN-SSH-BOOT`. `REG-WAN-SSH-BOOT` stays an open historical finding. Cause and attribution remain undetermined. No disclosure process is underway. `docs/WAN-BOOT-SSH.md` is the finding.
 
 `tools/ssh-lan-candidate.sh` reads a stock argument list and writes the same list with the port-22 listen set to `-p br-lan:22`. The interface name is fixed. `192.168.29.1` is not written. The stock Dropbear binary is not replaced and is not executed. No package is added.
 
@@ -102,7 +102,7 @@ wait "$pid" 2>/dev/null || true
 8. Regeneration: run `generate` twice on the recorded argv and require identical bytes. That is the idempotence this tree can show. It does not show native init regenerating the same command.
 9. Subnet: change the LAN subnet only with a separate approved test, then repeat the 22222 probe. The candidate file should still say `br-lan:22` and should not contain the old or new address. Rebinding of an already running port-22 process is not guaranteed by this repository.
 10. Reboot and interface init are not guaranteed. If firmware init still starts a wildcard listen, this candidate did not change boot, and `REG-WAN-SSH-BOOT` stays open. Do not publish a boot probe from this page.
-11. A WAN boot check is not specified here. `REG-WAN-SSH-BOOT` stays open and is under responsible disclosure. This candidate does not retire it. A steady-state drop is not that case.
+11. A WAN boot check is not specified here. `REG-WAN-SSH-BOOT` stays an open historical finding. Cause and attribution remain undetermined. No disclosure process is underway. This candidate does not close it. A steady-state drop is not that case.
 12. Rollback while the original listener is still running: `SSH_LAN_SESSION=open SSH_STOCK_LISTENER=running tools/ssh-lan-candidate.sh rollback` prints `action=remove-candidate-only` and no listen command. Delete only the unused candidate file. Do not kill the original pid. If the original listener is gone, do not run a wildcard start. Use the open LAN shell or physical access.
 
 `REG-WAN-SSH-BOOT` stays open. A pass of the LAN steps above would not close it.

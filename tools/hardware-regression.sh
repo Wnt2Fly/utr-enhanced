@@ -6,11 +6,13 @@ cat << 'EOF'
 Hardware regression suite — this command does not run it and does not pass.
 
 REG-WAN-SSH-BOOT
-  Stays open. A possible stock-firmware WAN SSH exposure during boot is under
-  responsible disclosure. It is not a resolved UTR Enhanced bug. Public note:
-  docs/WAN-BOOT-SSH.md. That note is not a reproduction guide. Host file
-  tools/test-boot-ssh93.py does not close the case. Polling does not prove
-  there is no arbitrarily short window.
+  Stays an open historical finding. Cause and attribution remain undetermined.
+  It was not reproduced on the current hardware-tested configuration.
+  Factory-reset stock firmware did not reproduce the exposure. This record
+  does not call it a stock-firmware vulnerability. No disclosure process is
+  underway. Polling cannot exclude short windows. Public note:
+  docs/WAN-BOOT-SSH.md. Host file tools/test-boot-ssh93.py does not close the
+  case.
 
 REG-SSH-LAN-CANDIDATE
   Open. Host generator only (tools/ssh-lan-candidate.sh). Not deployed.
@@ -21,7 +23,7 @@ REG-LCD-DUAL-KILL
   lcm-display and ulcmd were restored within four seconds, and continuous
   rendering restarted within ten seconds. Renderer-only kill, other signals,
   reboot, and a repeated suite were not run. This script does not close that
-  case or the WAN SSH window. Host file tools/test-lcd-recover40.py is not a
+  case or REG-WAN-SSH-BOOT. Host file tools/test-lcd-recover40.py is not a
   device result.
 
 Record a device run in the release notes. Do not treat this script as evidence.

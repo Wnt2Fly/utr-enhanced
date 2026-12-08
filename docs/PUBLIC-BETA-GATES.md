@@ -3,7 +3,7 @@
 - [x] RC1 integration, browser, LCD recovery and reboot checks on development hardware.
 - [ ] Validate this About update and browser-driven flash save.
 - [ ] Test trial, commit, reboot and removal on a separate factory-stock standard UTR.
-- [ ] Independently test TCP 8443/8080 and IPv6 from the upstream network; verify the test source is genuinely WAN-side. Do not open ports for testing. `REG-WAN-SSH-BOOT` stays open. A possible stock-firmware WAN SSH exposure during boot is under responsible disclosure and is not a resolved UTR Enhanced bug (`docs/WAN-BOOT-SSH.md`). This gate stays open.
+- [ ] Independently test TCP 8443/8080 and IPv6 from the upstream network; verify the test source is genuinely WAN-side. Do not open ports for testing. `REG-WAN-SSH-BOOT` stays an open historical finding. Cause and attribution remain undetermined. No disclosure process is underway (`docs/WAN-BOOT-SSH.md`). This gate stays open.
 - [ ] Review every historical commit and image for credentials/proprietary content. Rotate exposed credentials; consider a clean reviewed public source history instead of exposing development history.
 - [ ] Resolve static glibc and other third-party redistribution requirements, verify copyright ownership and source provenance.
 - [ ] Enable GitHub private vulnerability reporting; review license and notices.
