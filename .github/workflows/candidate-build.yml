@@ -1,0 +1,477 @@
+# Candidate ARM build for maintainer testing.
+#
+# Build permissions, on the only job in this file:
+#   contents: read       check out this commit
+#   attestations: write  sign a build-provenance attestation for the candidate files
+#   id-token: write      the OIDC token that attestation requires
+# Those three are build permissions. They do not grant publication.
+#
+# Publication permissions are not granted. contents: write is absent, so this
+# job cannot push a tag or create a GitHub release. This file has no second
+# job that could receive a broader token. Publishing remains a separate human
+# step after the hardware checks in docs/RELEASE-CHECKLIST.md. Merging to
+# main does not publish. This workflow does not modify the v0.9.0-beta.3 tag
+# or its assets. .github/workflows/quality.yml is unchanged and still has no
+# release publisher.
+
+name: Candidate build
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  candidate:
+    name: Build candidate archive
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    steps:
+      - name: Check out the workflow commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          fetch-depth: 1
+
+      - name: Require a clean checkout of this commit
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test -z "$(git status --porcelain)"
+          echo "Building $GITHUB_SHA"
+
+      - name: Scan tracked text for secrets
+        run: python3 tools/ci/scan-secrets.py
+
+      - name: Install the pinned compiler and zopfli
+        run: |
+          set -euo pipefail
+          uname -m | grep -qx x86_64
+          sudo apt-get update
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+            gcc-arm-linux-gnueabihf=4:13.2.0-7ubuntu1 \
+            gcc-13-arm-linux-gnueabihf=13.3.0-6ubuntu2~24.04.1cross1 \
+            cpp-13-arm-linux-gnueabihf=13.3.0-6ubuntu2~24.04.1cross1 \
+            gcc-13-arm-linux-gnueabihf-base=13.3.0-6ubuntu2~24.04.1cross1 \
+            libgcc-13-dev-armhf-cross=13.3.0-6ubuntu2~24.04.1cross1 \
+            libc6-dev-armhf-cross=2.39-0ubuntu8cross1 \
+            libc6-armhf-cross=2.39-0ubuntu8cross1 \
+            linux-libc-dev-armhf-cross=6.8.0-25.25cross1 \
+            binutils-arm-linux-gnueabihf=2.42-4ubuntu2.11 \
+            python3 \
+            python3-pip \
+            gzip \
+            ca-certificates
+          cat > "$RUNNER_TEMP/zopfli-requirements.txt" <<'EOF'
+          zopfli==0.4.3 \
+              --hash=sha256:769875152d0625c46707bcca57d4b2233fe653482067acd55fbf6ec525cb9bdc
+          EOF
+          python3 -m pip install --target "$RUNNER_TEMP/zopfli" --no-deps \
+            --require-hashes --only-binary=:all: --break-system-packages \
+            -r "$RUNNER_TEMP/zopfli-requirements.txt"
+          echo "PYTHONPATH=$RUNNER_TEMP/zopfli" >> "$GITHUB_ENV"
+          echo "SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)" >> "$GITHUB_ENV"
+          echo "TZ=UTC" >> "$GITHUB_ENV"
+          echo "LC_ALL=C" >> "$GITHUB_ENV"
+
+      - name: Check the compiler and zopfli pins
+        run: |
+          set -euo pipefail
+          ver=$(arm-linux-gnueabihf-gcc --version | head -1)
+          printf '%s\n' "$ver"
+          case "$ver" in
+            *'13.3.0-6ubuntu2~24.04.1'*) ;;
+            *) echo "compiler is not Ubuntu 13.3.0-6ubuntu2~24.04.1" >&2; exit 1 ;;
+          esac
+          test "$(dpkg-query -W -f '${Version}' gcc-13-arm-linux-gnueabihf)" = '13.3.0-6ubuntu2~24.04.1cross1'
+          test "$(dpkg-query -W -f '${Version}' libc6-dev-armhf-cross)" = '2.39-0ubuntu8cross1'
+          test "$(dpkg-query -W -f '${Version}' binutils-arm-linux-gnueabihf)" = '2.42-4ubuntu2.11'
+          python3 -c 'import zopfli, zopfli.gzip; assert zopfli.__version__ == "0.4.3", zopfli.__version__'
+          printf '%s\n' "$ver" > "$RUNNER_TEMP/compiler-version.txt"
+          dpkg-query -W \
+            gcc-arm-linux-gnueabihf \
+            gcc-13-arm-linux-gnueabihf \
+            cpp-13-arm-linux-gnueabihf \
+            gcc-13-arm-linux-gnueabihf-base \
+            libgcc-13-dev-armhf-cross \
+            libc6-dev-armhf-cross \
+            libc6-armhf-cross \
+            linux-libc-dev-armhf-cross \
+            binutils-arm-linux-gnueabihf \
+            > "$RUNNER_TEMP/package-versions.txt"
+
+      - name: Build twice and compare
+        run: |
+          set -euo pipefail
+          umask 077
+          test -n "${SOURCE_DATE_EPOCH}"
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          rm -rf /tmp/utr-build-a /tmp/utr-build-b
+          ./web/build-host.sh
+          mkdir -p /tmp/utr-build-a
+          cp -a build/host/. /tmp/utr-build-a/
+          ./web/build-host.sh
+          mkdir -p /tmp/utr-build-b
+          cp -a build/host/. /tmp/utr-build-b/
+          diff -rq /tmp/utr-build-a /tmp/utr-build-b
+          for f in utr-web utr-web.gz utr-gateway-lan; do
+            cmp -s "/tmp/utr-build-a/$f" "/tmp/utr-build-b/$f"
+          done
+          echo "Second build matched the first, including utr-web, utr-web.gz, and utr-gateway-lan."
+
+      - name: Package, check storage, and verify the archive
+        run: |
+          set -euo pipefail
+          umask 077
+          grep -qx 'UTR_STORAGE_BUDGET=400000' tools/storage-budget.sh
+          grep -qx 'UTR_STORAGE_RESERVE=20000' tools/storage-budget.sh
+          # shellcheck is not run on this workflow file. This sources the tracked helper.
+          . ./tools/storage-budget.sh
+          test "$UTR_STORAGE_BUDGET" = 400000
+          test "$UTR_STORAGE_RESERVE" = 20000
+
+          ROOT=$PWD
+          SRC=/tmp/utr-build-a
+          STAGE=$(mktemp -d /tmp/utr-stage.XXXXXX)
+          NAME=utr-enhanced-candidate
+          ROOTDIR=$STAGE/$NAME
+          RT=$ROOTDIR/runtime
+          mkdir -p "$RT/v05" "$ROOTDIR/tools" "$ROOTDIR/licenses"
+
+          install -m 0755 "$ROOT/install.sh" "$ROOTDIR/install.sh"
+          install -m 0644 "$ROOT/LICENSE" "$ROOTDIR/LICENSE"
+          install -m 0644 "$ROOT/licenses/DejaVu-copyright.txt" "$ROOTDIR/licenses/DejaVu-copyright.txt"
+          for f in stock90.sh stock-config90.py runtime-manifest.py storage-budget.sh; do
+            install -m 0644 "$ROOT/tools/$f" "$ROOTDIR/tools/$f"
+          done
+          chmod 0755 "$ROOTDIR/tools/stock90.sh" "$ROOTDIR/tools/storage-budget.sh"
+          install -m 0755 "$SRC/service.sh" "$RT/service.sh"
+          for f in utr-web.gz utr-gateway-lan status.sh action.sh apply.sh health09.sh \
+                   scan11.sh recovery11.sh connect20.sh scan20.sh display30.sh tools30.sh; do
+            test -f "$SRC/$f"
+            if [ "$f" = utr-web.gz ] || [ "$f" = utr-gateway-lan ]; then
+              install -m 0644 "$SRC/$f" "$RT/v05/$f"
+            else
+              install -m 0755 "$SRC/$f" "$RT/v05/$f"
+            fi
+          done
+          install -m 0755 "$ROOT/web/lcd-recover40.sh" "$RT/v05/lcd-recover40.sh"
+          test ! -e "$RT/v05/settings"
+          test ! -e "$ROOTDIR/RELINK.md"
+
+          (
+            cd "$RT"
+            python3 "$ROOT/tools/runtime-manifest.py" > SHA256SUMS
+            sha256sum -c SHA256SUMS
+          )
+
+          measure() {
+            local tree=$1 cfg=$2 n c
+            t=$(mktemp /tmp/utr-measure.XXXXXX)
+            GZIP=-n tar -czf "$t" -C "$tree" persistent
+            n=$(wc -c < "$t")
+            c=$(wc -c < "$cfg")
+            rm -f "$t"
+            echo $((n + c))
+          }
+
+          full=$(mktemp -d /tmp/utr-full.XXXXXX)
+          mkdir -p "$full/persistent/utr-enhanced/v05"
+          cp "$RT/service.sh" "$full/persistent/utr-enhanced/service.sh"
+          cp "$RT/service.sh" "$full/persistent/utr-enhanced/v05/service.sh"
+          for f in "$RT/v05/"*; do
+            cp "$f" "$full/persistent/utr-enhanced/v05/"
+          done
+          # Placeholders for the size check only. They are not copied into the archive.
+          printf '%s\n' 'p2$abababababababababababababababab$cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd' \
+            > "$full/persistent/utr-enhanced/v05/auth-token"
+          printf '%s' 'ssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssss' \
+            > "$full/persistent/utr-enhanced/v05/auth-secret"
+          cfg=$(mktemp /tmp/utr-cfg.XXXXXX)
+          printf 'k=v\n' > "$cfg"
+          full_bytes=$(measure "$full" "$cfg")
+          test "$full_bytes" -gt 100000
+          full_line=$(storage_fits "$full_bytes" 'in the candidate host projection')
+          printf '%s\n' "$full_line"
+          case "$full_line" in
+            'Storage projection: '*' bytes; with reserve: '*' / 400000 bytes') ;;
+            *) echo 'unexpected storage line' >&2; exit 1 ;;
+          esac
+
+          overlay=$(mktemp -d /tmp/utr-overlay.XXXXXX)
+          base=$(mktemp -d /tmp/utr-base.XXXXXX)
+          mkdir -p "$base/persistent/utr-enhanced/v05"
+          cp "$full/persistent/utr-enhanced/v05/auth-token" "$base/persistent/utr-enhanced/v05/auth-token"
+          cp "$full/persistent/utr-enhanced/v05/auth-secret" "$base/persistent/utr-enhanced/v05/auth-secret"
+          for f in utr-web.gz utr-gateway-lan status.sh action.sh health09.sh display30.sh tools30.sh apply.sh connect20.sh lcd-recover40.sh; do
+            cp "$RT/v05/$f" "$overlay/$f"
+          done
+          cp "$RT/service.sh" "$overlay/service.sh"
+          dump=/tmp/utr-project-dump
+          proj_bytes=$(
+            UTR_PERSISTENT_SRC="$base/persistent" \
+            UTR_CFG_FILE="$cfg" \
+            UTR_OVERLAY="$overlay" \
+            UTR_PROJECT_DUMP="$dump" \
+            UTR_PROJECT_KEEP=1 \
+            sh "$ROOT/tools/project-storage.sh"
+          )
+          proj_line=$(storage_fits "$proj_bytes" 'in the project-storage host projection')
+          printf '%s\n' "$proj_line"
+
+          ver=$(cat "$RUNNER_TEMP/compiler-version.txt")
+          {
+            echo 'Candidate build record'
+            echo 'Not a GitHub release. Not v0.9.0-beta.3. Not a router result.'
+            echo
+            echo "commit: $GITHUB_SHA"
+            echo "workflow: .github/workflows/candidate-build.yml"
+            echo "run: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
+            echo "runner: ubuntu-24.04"
+            echo "compiler: $ver"
+            echo 'packages:'
+            sed 's/^/  /' "$RUNNER_TEMP/package-versions.txt"
+            echo 'zopfli: 0.4.3'
+            echo 'reproducibility: a second ./web/build-host.sh on this runner matched the first build, including utr-web, utr-web.gz, and utr-gateway-lan. Same runner, not a second machine, not hardware.'
+            echo "storage: $full_line"
+            echo "project-storage: $proj_line"
+            echo 'storage note: host projection of the packaged runtime plus a fixed placeholder token, secret, and one-line system.cfg. tools/project-storage.sh is also run. Neither call writes flash. The published v0.9.0-beta.3 archive is not modified.'
+            echo 'RELINK.md is not in this git commit, so this candidate does not add one. The published Beta 3 archive is a separate file and still includes its own RELINK.md.'
+            echo 'sha256:'
+            sha256sum "$RT/v05/utr-web.gz" "$RT/v05/utr-gateway-lan" "$SRC/utr-web" | sed 's/^/  /'
+          } > "$ROOTDIR/CANDIDATE.txt"
+          chmod 0644 "$ROOTDIR/CANDIDATE.txt"
+
+          cat > "$ROOTDIR/README.md" <<EOF
+          UTR Enhanced candidate archive
+
+          Built by .github/workflows/candidate-build.yml from commit ${GITHUB_SHA}.
+          This is not a GitHub release and it is not v0.9.0-beta.3.
+          It was not installed on a router.
+
+          In the directory that contains this archive and the outer SHA256SUMS:
+
+            sha256sum -c SHA256SUMS
+            gh attestation verify utr-enhanced-candidate.tar.gz --repo Wnt2Fly/utr-enhanced
+            gh attestation verify SHA256SUMS --repo Wnt2Fly/utr-enhanced
+
+          After extract:
+
+            ( cd utr-enhanced-candidate/runtime && sha256sum -c SHA256SUMS )
+
+          Do not install this candidate on a router you depend on.
+          A downloadable release still follows docs/RELEASE-CHECKLIST.md.
+          EOF
+          chmod 0644 "$ROOTDIR/README.md"
+
+          find "$ROOTDIR" -type d -exec chmod 0755 {} +
+          mkdir -p "$ROOT/dist"
+          tar --sort=name --mtime="@${SOURCE_DATE_EPOCH}" --owner=0 --group=0 --numeric-owner \
+            -C "$STAGE" -cf - "$NAME" | gzip -n > "$ROOT/dist/utr-enhanced-candidate.tar.gz"
+          gzip -t "$ROOT/dist/utr-enhanced-candidate.tar.gz"
+          (
+            cd "$ROOT/dist"
+            sha256sum utr-enhanced-candidate.tar.gz > SHA256SUMS
+            sha256sum -c SHA256SUMS
+          )
+
+          python3 - "$ROOT/dist/utr-enhanced-candidate.tar.gz" "$ROOT" <<'PY'
+          import gzip, hashlib, re, struct, sys, tarfile
+          from pathlib import Path
+          archive = Path(sys.argv[1])
+          repo = Path(sys.argv[2])
+          prefix = "utr-enhanced-candidate/"
+          expected = {
+              prefix + name for name in (
+                  "install.sh",
+                  "LICENSE",
+                  "README.md",
+                  "CANDIDATE.txt",
+                  "licenses/DejaVu-copyright.txt",
+                  "tools/stock90.sh",
+                  "tools/stock-config90.py",
+                  "tools/runtime-manifest.py",
+                  "tools/storage-budget.sh",
+                  "runtime/service.sh",
+                  "runtime/SHA256SUMS",
+                  "runtime/v05/utr-web.gz",
+                  "runtime/v05/utr-gateway-lan",
+                  "runtime/v05/status.sh",
+                  "runtime/v05/action.sh",
+                  "runtime/v05/apply.sh",
+                  "runtime/v05/health09.sh",
+                  "runtime/v05/scan11.sh",
+                  "runtime/v05/recovery11.sh",
+                  "runtime/v05/connect20.sh",
+                  "runtime/v05/scan20.sh",
+                  "runtime/v05/display30.sh",
+                  "runtime/v05/tools30.sh",
+                  "runtime/v05/lcd-recover40.sh",
+              )
+          }
+          parents = set()
+          for rel in expected:
+              parts = rel.split("/")
+              for i in range(1, len(parts)):
+                  parents.add("/".join(parts[:i]))
+          patterns = (
+              ("private-key", re.compile(br"-----BEGIN (?:[A-Z0-9 ]+ )?PRIVATE KEY-----")),
+              ("github-token", re.compile(br"(?:gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{40,})")),
+              ("aws-access-key", re.compile(br"AKIA[A-Z0-9]{16}")),
+              ("basic-auth", re.compile(br"YWRtaW46[A-Za-z0-9+/]{24,}")),
+          )
+          names = re.compile(
+              r"(?i)(?:^|/)(?:auth-token|admin-password|system\.cfg|settings|[^/]+\.key|[^/]+\.pem|profiles\.json|persistent\.tar\.gz|firmware[^/]*)$"
+          )
+          files = {}
+          with tarfile.open(archive, "r:gz") as tar:
+              for member in tar.getmembers():
+                  name = member.name
+                  if name.startswith("/") or ".." in name.split("/") or "\\" in name:
+                      raise SystemExit("unsafe archive path: " + name)
+                  if member.issym() or member.islnk() or not (member.isfile() or member.isdir()):
+                      raise SystemExit("archive member is not a regular file or directory: " + name)
+                  if member.isdir():
+                      if name.rstrip("/") not in parents:
+                          raise SystemExit("unexpected directory: " + name)
+                      continue
+                  if name not in expected:
+                      raise SystemExit("unexpected file: " + name)
+                  if names.search(name):
+                      raise SystemExit("sensitive filename: " + name)
+                  data = tar.extractfile(member).read()
+                  files[name] = data
+                  for label, pattern in patterns:
+                      if pattern.search(data):
+                          raise SystemExit("secret pattern in " + name + ": " + label)
+          missing = expected - set(files)
+          if missing:
+              raise SystemExit("missing archive files: " + ", ".join(sorted(missing)))
+          if prefix + "RELINK.md" in files:
+              raise SystemExit("candidate must not invent RELINK.md")
+
+          def elf_arm(blob, label):
+              if blob[:6] != b"\x7fELF\x01\x01" or struct.unpack_from("<H", blob, 18)[0] != 40:
+                  raise SystemExit(label + " is not a 32-bit ARM ELF")
+
+          web_gz = files[prefix + "runtime/v05/utr-web.gz"]
+          web = gzip.decompress(web_gz)
+          elf_arm(web, "utr-web")
+          if b"0.9 Beta 3" not in web:
+              raise SystemExit("utr-web is missing 0.9 Beta 3")
+          gateway = files[prefix + "runtime/v05/utr-gateway-lan"]
+          elf_arm(gateway, "utr-gateway-lan")
+          if b"UTR Enhanced" not in gateway:
+              raise SystemExit("gateway is missing its banner")
+          if b"\x7fELF" not in web_gz[:4] and web_gz[:2] != b"\x1f\x8b":
+              raise SystemExit("utr-web.gz is not gzip")
+          for label, pattern in patterns:
+              if pattern.search(web) or pattern.search(gateway):
+                  raise SystemExit("secret pattern in binary: " + label)
+
+          same = {
+              prefix + "install.sh": repo / "install.sh",
+              prefix + "LICENSE": repo / "LICENSE",
+              prefix + "licenses/DejaVu-copyright.txt": repo / "licenses/DejaVu-copyright.txt",
+              prefix + "tools/stock90.sh": repo / "tools/stock90.sh",
+              prefix + "tools/stock-config90.py": repo / "tools/stock-config90.py",
+              prefix + "tools/runtime-manifest.py": repo / "tools/runtime-manifest.py",
+              prefix + "tools/storage-budget.sh": repo / "tools/storage-budget.sh",
+              prefix + "runtime/v05/lcd-recover40.sh": repo / "web/lcd-recover40.sh",
+          }
+          for name, src in same.items():
+              if files[name] != src.read_bytes():
+                  raise SystemExit("archive bytes differ from the commit: " + name)
+          built = Path("/tmp/utr-build-a")
+          for name in (
+              "service.sh", "utr-web.gz", "utr-gateway-lan", "status.sh", "action.sh",
+              "apply.sh", "health09.sh", "scan11.sh", "recovery11.sh", "connect20.sh",
+              "scan20.sh", "display30.sh", "tools30.sh",
+          ):
+              dest = prefix + ("runtime/" + name if name == "service.sh" else "runtime/v05/" + name)
+              if files[dest] != (built / name).read_bytes():
+                  raise SystemExit("archive binary or script differs from the build: " + name)
+          manifest = files[prefix + "runtime/SHA256SUMS"]
+          lines = [ln for ln in manifest.decode().splitlines() if ln]
+          if len(lines) != 14:
+              raise SystemExit("runtime manifest line count is " + str(len(lines)))
+          for ln in lines:
+              digest, rel = ln.split("  ", 1)
+              blob = files[prefix + "runtime/" + rel]
+              if hashlib.sha256(blob).hexdigest() != digest:
+                  raise SystemExit("manifest mismatch: " + rel)
+          print("Archive contents verified:", len(files), "files")
+          PY
+
+          extract=$(mktemp -d /tmp/utr-extract.XXXXXX)
+          tar -xzf "$ROOT/dist/utr-enhanced-candidate.tar.gz" -C "$extract"
+          (
+            cd "$extract/$NAME/runtime"
+            sha256sum -c SHA256SUMS
+          )
+          gzip -t "$extract/$NAME/runtime/v05/utr-web.gz"
+          bash -n "$extract/$NAME/install.sh"
+          for f in "$extract/$NAME/tools/"*.sh "$extract/$NAME/runtime/service.sh" "$extract/$NAME/runtime/v05/"*.sh; do
+            bash -n "$f"
+          done
+          python3 -m py_compile "$extract/$NAME/tools/stock-config90.py" "$extract/$NAME/tools/runtime-manifest.py"
+          arm-linux-gnueabihf-readelf -l "$extract/$NAME/runtime/v05/utr-gateway-lan" | grep -q '/lib/ld-musl-arm.so.1'
+          if arm-linux-gnueabihf-readelf -l "$SRC/utr-web" | grep -q 'INTERP'; then
+            echo 'utr-web has a dynamic interpreter' >&2
+            exit 1
+          fi
+          echo "Candidate archive verified."
+
+      - name: Attest the candidate files
+        id: attest
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: |
+            dist/utr-enhanced-candidate.tar.gz
+            dist/SHA256SUMS
+
+      - name: Require an attestation id
+        run: |
+          set -euo pipefail
+          test -n "${{ steps.attest.outputs.attestation-id }}"
+          printf 'attestation-id: %s\n' "${{ steps.attest.outputs.attestation-id }}"
+          printf 'attestation-url: %s\n' "${{ steps.attest.outputs.attestation-url }}"
+
+      - name: Upload the candidate archive
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: utr-enhanced-candidate
+          path: |
+            dist/utr-enhanced-candidate.tar.gz
+            dist/SHA256SUMS
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Write the verification summary
+        run: |
+          set -euo pipefail
+          {
+            echo '### Candidate archive'
+            echo
+            echo "Commit \`$GITHUB_SHA\`. This run does not publish a release and does not modify v0.9.0-beta.3."
+            echo
+            echo 'Build permissions on this job are contents read, attestations write, and id-token write. Publication permissions are not granted.'
+            echo
+            echo 'After `gh run download`, in the directory that contains the two files:'
+            echo
+            echo '```bash'
+            echo 'sha256sum -c SHA256SUMS'
+            echo 'gh attestation verify utr-enhanced-candidate.tar.gz --repo Wnt2Fly/utr-enhanced'
+            echo 'gh attestation verify SHA256SUMS --repo Wnt2Fly/utr-enhanced'
+            echo '```'
+            echo
+            echo "Attestation: ${{ steps.attest.outputs.attestation-url }}"
+          } >> "$GITHUB_STEP_SUMMARY"
