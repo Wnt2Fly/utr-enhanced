@@ -52,11 +52,11 @@ There is one administrative uid: root. The gateway binary is linked `-nostdlib -
 
 ### Credential exposure
 
-Verifiers and the loopback secret are written mode `0600` through a temporary file. The uplink passphrase is kept off the connect script's command line and is still placed in the argument list of the stock wireless tool. Backups under `~/utr-private-backups/` and `releases/.../original` contain secrets and stay off the git remote. Login and dashboard CSP in `web/patch-gateway90.py` still allow `script-src 'unsafe-inline'`.
+Verifiers and the loopback secret are written mode `0600` through a temporary file. The uplink passphrase is kept off the connect script's command line and is still placed in the argument list of the stock wireless tool. Backups under `~/utr-private-backups/` and `releases/.../original` contain secrets and stay off the git remote. The login CSP in `web/patch-gateway90.py` still allows `script-src 'unsafe-inline'`.
 
 ### IPv4 and IPv6
 
-Steady-state checks and boot checks are different, and the two address families are different. On the development router, all six steady-state IPv4 and IPv6 WAN management port tests passed after the guard was up. IPv6 route verification is still outstanding. `REG-WAN-SSH-BOOT` stays an open historical finding. Cause and attribution remain undetermined. No disclosure process is underway. Polling cannot exclude short windows.
+Steady-state checks and boot checks are different, and the two address families are different. On the development router, steady-state probes of TCP 22, 8080, and 8443 on WAN IPv4 and IPv6 failed to connect after the guard was up. That does not describe boot. IPv6 route verification is still outstanding. See the confirmed boot finding below.
 
 ### Startup ordering
 
@@ -72,7 +72,7 @@ Header parsers reject a missing CRLF, a duplicate selected header, a short or no
 
 ### Resource exhaustion
 
-Login lockout and the fixed PBKDF2 cost bound authentication work. Flash save keeps a 20,000-byte reserve inside a 350,000-byte budget. The CI fuzzer caps inputs at 8192 bytes and limits one input to 10 seconds. That is a host limit, not a device quota.
+Login lockout and the fixed PBKDF2 cost bound authentication work. Flash save keeps a 20,000-byte reserve inside the 400,000-byte budget in `tools/storage-budget.sh`. Older upgrade scripts keep the ceilings they shipped with. The CI fuzzer caps inputs at 8192 bytes and limits one input to 10 seconds. That is a host limit, not a device quota.
 
 ### Process crashes
 
@@ -86,11 +86,15 @@ Auth files, the loopback secret, and `utr.key` are checked for mode `0600` on th
 
 Keep a LAN path and physical access. The installer-printed `rollback.sh` is not a factory restore. Do not restore another router's backup. Official firmware updates should be done with the native LCD restored. If a trial fails, do not save or reboot until the owned-removal path is understood.
 
-## Confirmed defects
+## Open finding
 
 ### REG-WAN-SSH-BOOT
 
-`REG-WAN-SSH-BOOT` stays an open historical finding. Exposure was observed on an earlier development configuration where native IPv6 firewall configuration was missing. Cause and attribution remain undetermined. Factory-reset stock firmware did not reproduce the exposure. This record does not call it a stock-firmware vulnerability. No disclosure process is underway. The current installation, removal, reinstallation, and flash persistence preserved all native firewall configuration entries. Warm and cold boots had zero observed successful WAN IPv6 SSH connections. All six steady-state IPv4 and IPv6 WAN management port tests passed. Polling cannot exclude short windows. The finding was not reproduced on the current hardware-tested configuration. The hardware record is `docs/WAN-BOOT-SSH.md`.
+`REG-WAN-SSH-BOOT` is an open historical finding. Historical WAN IPv6 SSH exposure was observed on an earlier development configuration where native IPv6 firewall configuration was missing. Cause and attribution remain undetermined. Factory-reset stock firmware did not reproduce the exposure on a monitored warm reboot. This record does not call it a stock-firmware vulnerability. No disclosure process is underway. The current Enhanced install, removal, reinstall, and flash persistence kept all native firewall entries. Warm and cold boots passed with zero observed successful WAN IPv6 SSH connections. Six steady-state IPv4 and IPv6 WAN management port tests passed. Polling cannot exclude short windows. The finding was not reproduced on the current hardware-tested configuration. The LAN SSH candidate is experimental and undeployed. The current-tree statement is `docs/WAN-BOOT-SSH.md`. Older commits are unchanged.
+
+This tree does not install `rc.prestart` or `rc.poststart`, and it does not write `sshd.*`. Those are startup facts. They are not a cause for the historical observation.
+
+## Confirmed defects
 
 ### Simultaneous LCD renderer and guard termination
 
@@ -103,15 +107,15 @@ Commit `27e4b45` records one later 40-second test on `BZ.6.6.118`. Both custom p
 ## Unresolved limitations
 
 - No security audit has been completed. WAN isolation is not guaranteed.
-- `REG-WAN-SSH-BOOT` stays an open historical finding. Cause and attribution remain undetermined. No disclosure process is underway. Polling cannot exclude short windows (`docs/WAN-BOOT-SSH.md`).
+- `REG-WAN-SSH-BOOT` is an open historical finding. Cause and attribution remain undetermined. It was not reproduced on the current hardware-tested configuration. Polling cannot exclude short windows. The LAN SSH candidate is experimental and undeployed. See `docs/WAN-BOOT-SSH.md`.
 - LCD simultaneous-crash recovery has one 40-second hardware run on `BZ.6.6.118`. Renderer-only kill, other signals, reboot, and a repeated suite were not run.
-- The BZ.6.6.118 installation, removal, reinstallation, flash readback, and monitored reboot are recorded in `docs/WAN-BOOT-SSH.md`. Portable upgrade and repair are not implemented.
+- The corrected stock installer on `main` had one BZ.6.6.118 lifecycle (removal, trial, commit, flash readback, monitored reboot). The published `v0.9.0-beta.2` archive is an earlier installer and was not that run. Portable upgrade and repair are not implemented.
 - GitHub private vulnerability reporting still has to be enabled by the maintainer before a public launch.
 - The history screen `tools/audit-beta.py` is a human review. CI does not clear images, deleted blobs, or unreachable objects.
 - Third-party redistribution, including the static glibc question, stays in `docs/REDISTRIBUTION-REVIEW.md`.
 - Modified-library relinking of the published runtime is unverified.
 - The ARM gateway is built without a stack protector. Host ASan does not run it.
-- Login CSP allows inline scripts.
+- The login page CSP in `web/patch-gateway90.py` allows inline scripts. That file does not add a second dashboard CSP header.
 - The wireless helper still passes the uplink passphrase to the stock tool.
 - Rebuilding `authorized_keys` keeps a runtime key that was removed from the persistent list.
 - IPv6 route verification on the development router is outstanding.
@@ -119,4 +123,4 @@ Commit `27e4b45` records one later 40-second test on `BZ.6.6.118`. Both custom p
 
 ## What this model is not
 
-A passing host test, a 20-second fuzz run, or a steady-state WAN probe does not close `REG-WAN-SSH-BOOT`. That finding stays an open historical finding. `docs/WAN-BOOT-SSH.md` is the current text. Retiring the LCD case requires the dual-kill rerun in `docs/SECURITY-TEST-PLAN.md`.
+A passing host test, a 20-second fuzz run, or a steady-state WAN probe does not retire a confirmed defect. Retiring the boot window requires the upstream procedure in `docs/WAN-BOOT-SSH.md`. Retiring the LCD case requires the dual-kill rerun in `docs/SECURITY-TEST-PLAN.md`.
