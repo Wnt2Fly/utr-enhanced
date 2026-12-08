@@ -52,7 +52,7 @@ Forwarding was not measured. A dashboard stall in this note is not a statement a
 
 ## Idle session timeout is not part of this change.
 
-Sessions expire eight hours after they are issued (`S90_TTL` is 28800). Nothing in `s90_lookup` records last use. A later change can store an idle deadline in the existing eight slots and refresh it when a cookie is accepted. That patch should say whether the eight-hour absolute life stays. It should not add a heap entry per client. It belongs in `web/session90.h`, which this change does not edit, and it needs the same class of router check as a lockout change.
+The availability work does not change `s90_failures` or `s90_block_until`. Configurable idle expiration is a separate change. Its behavior, host tests, and the checks that are still required on firmware BZ.6.6.118 are in [SESSION-IDLE.md](SESSION-IDLE.md). Those hardware checks were not run. This availability case stays on its own list.
 
 ## Storage
 
@@ -73,4 +73,4 @@ Record `cat /etc/version`, the `utr-gateway-lan` pid, and that HTTPS is on `192.
 7. During the held connection, record one forwarded LAN probe separately from the dashboard result. Name the interface. Management availability and forwarding are two results.
 8. Confirm `auth-token` and `auth-secret` are still mode `0600`. Confirm the storage projection still fits in 400000 bytes with the 20000-byte reserve. This change adds no archive bytes. Do not invent a new projection; compare it with the previous hardware record if one is taken.
 
-A green host workflow is not these checks. Behavior that changes the gateway, the lockout, or session handling stays unmerged until they are recorded. Idle expiry stays a separate later change.
+A green host workflow is not these checks. Behavior that changes the gateway, the lockout, or session handling stays unmerged until they are recorded. Idle expiration is the separate change in [SESSION-IDLE.md](SESSION-IDLE.md). It stays unmerged until that page's BZ.6.6.118 checks are recorded.

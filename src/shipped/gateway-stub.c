@@ -23,5 +23,7 @@ void *memset(void *d,int c,unsigned int n){return d;}
 int unlink(const char *p){return -1;}
 int rename(const char *a,const char *b){return -1;}
 int chmod(const char *p,unsigned int m){return -1;}
+static int stub_errno;
+int *__errno_location(void){return &stub_errno;}
 int open(const char *p,int f,...){return -1;}
 unsigned int alarm(unsigned int n){return 0;}

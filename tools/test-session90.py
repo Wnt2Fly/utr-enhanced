@@ -11,6 +11,7 @@ class Tests(unittest.TestCase):
    h=h.replace('#define S90_ROUNDS 100000','#define S90_ROUNDS 1000')
    h=h.replace('/etc/persistent/utr-enhanced/v05/auth-token',str(d/'token'))
    h=h.replace('/etc/persistent/utr-enhanced/v05/auth-secret',str(d/'secret'))
+   h=h.replace('/etc/persistent/utr-enhanced/v05/session-idle',str(d/'idle'))
    c.write_text('''#include <unistd.h>\n#include <fcntl.h>\n#include <string.h>\n#include <stdio.h>\n#include <assert.h>\n#include <sys/stat.h>\n'''+h+r'''
 int main(void){
  const char *k="abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ";
@@ -125,9 +126,11 @@ if(bad) {reply(ssl,"bad");} else if(!authorized(req)) {
     h=h.replace('#define S90_ROUNDS 100000','#define S90_ROUNDS 1000')
    token='/etc/persistent/utr-enhanced/v05/auth-token'
    secret='/etc/persistent/utr-enhanced/v05/auth-secret'
+   idle='/etc/persistent/utr-enhanced/v05/session-idle'
    self.assertEqual(h.count(token), 1)
    self.assertEqual(h.count(secret), 1)
-   h=h.replace(token, str(d/'token')).replace(secret, str(d/'secret'))
+   self.assertEqual(h.count(idle), 1)
+   h=h.replace(token, str(d/'token')).replace(secret, str(d/'secret')).replace(idle, str(d/'idle'))
    c=d/'test.c'
    c.write_text('#include <unistd.h>\n#include <fcntl.h>\n#include <string.h>\n#include <stdio.h>\n#include <assert.h>\n#include <sys/stat.h>\n'+h+'\n'+body)
    subprocess.run(['cc','-Wall','-Wextra','-O2',str(c),'-o',str(d/'test')],check=True)
@@ -371,4 +374,165 @@ int main(void){
  return 0;}
 '''
   self._run_session(body, fast_rounds=True)
+ def test_idle_expiration(self):
+  # Disk source stays at the production round count. The compiled body below uses 1000.
+  h=(ROOT/'web/session90.h').read_text()
+  self.assertEqual(h.count('#define S90_ROUNDS 100000'), 1)
+  self.assertIn('#define S90_TTL 28800UL', h)
+  self.assertEqual(h.count('/etc/persistent/utr-enhanced/v05/auth-secret'), 1)
+  basic=h[h.index('static int s90_basic'):h.index('\n', h.index('static int s90_basic'))]
+  self.assertNotIn('s90_idle', basic)
+  self.assertNotIn('s90_load_idle', basic)
+  cookie=h[h.index('static const char *s90_cookie_reply'):h.index('\n', h.index('static const char *s90_cookie_reply'))]
+  self.assertIn('Set-Cookie: __Host-utr90=', cookie)
+  self.assertIn('"; Max-Age=28800"', cookie)
+  self.assertIn('; Path=/; Secure; HttpOnly; SameSite=Strict', cookie)
+  self.assertNotIn('s90_idle', cookie)
+  login=h[h.index('static int s90_login'):h.index('\n', h.index('static int s90_login'))]
+  self.assertLess(login.index('s90_load_idle'), login.index('s90_block_until'))
+  self.assertLess(login.index('s90_block_until'), login.index('s90_presented_ok'))
+  self._run_session(r'''
+static void write_exact(const char *path,const void *b,int n){
+ FILE *f=fopen(path,"wb"); assert(f);
+ if(n) assert(fwrite(b,1,(size_t)n,f)==(size_t)n);
+ assert(fclose(f)==0);}
+static void write_idle(const char *s){
+ unlink(S90_IDLE);
+ int f=open(S90_IDLE,577,384); assert(f>=0);
+ int n=(int)strlen(s);
+ if(n) assert(write(f,s,(unsigned)n)==n);
+ assert(close(f)==0);}
+static int login_of(const char *cred,unsigned long now){
+ char req[640];
+ int wr=snprintf(req,sizeof req,"POST /login HTTP/1.1\r\nX-UTR-Action: 1\r\nX-UTR-Login: %s\r\n\r\n",cred);
+ assert(wr>0 && wr<(int)sizeof req);
+ return s90_login(req,now);}
+static int lookup_of(const char *id,unsigned long now){
+ char req[256];
+ int wr=snprintf(req,sizeof req,"GET / HTTP/1.1\r\nCookie: __Host-utr90=%s\r\n\r\n",id);
+ assert(wr>0 && wr<(int)sizeof req);
+ return s90_lookup(req,now);}
+static int basic_of(const char *cred,unsigned long now){
+ char req[640];
+ int wr=snprintf(req,sizeof req,"GET / HTTP/1.1\r\nAuthorization: Basic %s\r\nX-UTR-API: 1\r\n\r\n",cred);
+ assert(wr>0 && wr<(int)sizeof req);
+ return s90_basic(req,now);}
+static void copy_id(int slot,char id[65]){memcpy(id,s90_slots[slot].id,64); id[64]=0;}
+int main(void){
+ const char *k="abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ";
+ const unsigned long T=100000;
+ char id[65]; struct stat st; int slot;
+ assert(geteuid()!=0);
+ unlink(S90_IDLE);
+ write_exact(S90_TOKEN,k,(int)strlen(k));
+ assert(s90_sync()==1);
+ assert(stat(S90_SECRET,&st)==0 && (st.st_mode&0777)==0600);
+ char secret[80]; int sn;
+ { FILE *f=fopen(S90_SECRET,"rb"); assert(f); sn=(int)fread(secret,1,sizeof secret,f); fclose(f); }
+ assert(sn==64);
+ assert(stat(S90_IDLE,&st)!=0);
+ assert(s90_load_idle()==1);
+ assert(s90_idle_sec==0 && s90_idle_bad==0);
+ slot=login_of(k,T); assert(slot>=0);
+ copy_id(slot,id);
+ assert(s90_slots[slot].seen==T);
+ assert(s90_slots[slot].until==T+S90_TTL);
+ assert(strstr(s90_cookie_reply(slot),"Set-Cookie: __Host-utr90="));
+ assert(strstr(s90_cookie_reply(slot),"; Max-Age=28800; Path=/; Secure; HttpOnly; SameSite=Strict"));
+ assert(lookup_of(id,T)==slot);
+ assert(lookup_of(id,T+1000)==slot);
+ assert(lookup_of(id,T+S90_TTL-1)==slot);
+ assert(lookup_of(id,T+S90_TTL)==-1);
+ assert(s90_slots[slot].id[0]!=0);
+ assert(lookup_of(id,0)==-1);
+ assert(login_of(k,0)==-1);
+ write_idle("0\n");
+ assert(s90_load_idle()==1 && s90_idle_sec==0 && s90_idle_bad==0);
+ slot=login_of(k,T); assert(slot>=0); copy_id(slot,id);
+ assert(lookup_of(id,T+5000)==slot);
+ assert(s90_slots[slot].until==T+S90_TTL);
+ write_idle("30\n");
+ slot=login_of(k,T); assert(slot>=0); copy_id(slot,id);
+ assert(s90_idle_sec==30);
+ assert(s90_slots[slot].until==T+S90_TTL);
+ assert(lookup_of(id,T+29)==slot);
+ assert(s90_slots[slot].seen==T+29);
+ assert(s90_slots[slot].until==T+S90_TTL);
+ assert(lookup_of(id,T+29+29)==slot);
+ assert(s90_slots[slot].seen==T+58);
+ assert(lookup_of(id,T+S90_TTL)==-1);
+ slot=login_of(k,T); assert(slot>=0); copy_id(slot,id);
+ assert(lookup_of(id,T+30)==-1);
+ assert(s90_slots[slot].id[0]==0);
+ assert(lookup_of(id,T+1)==-1);
+ slot=login_of(k,T); assert(slot>=0); copy_id(slot,id);
+ assert(lookup_of("0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",T)==-1);
+ { char req[320];
+  int wr=snprintf(req,sizeof req,"GET / HTTP/1.1\r\nCookie: __Host-utr90=%s; __Host-utr90=%s\r\n\r\n",id,id);
+  assert(wr>0 && wr<(int)sizeof req);
+  assert(s90_lookup(req,T+1)==-1);
+  assert(s90_slots[slot].seen==T);
+ }
+ assert(lookup_of(id,T+29)==slot);
+ assert(login_of(secret,T)==-1);
+ assert(basic_of(k,T)==1);
+ s90_failures=0; s90_block_until=0;
+ write_idle("");
+ assert(s90_load_idle()==0 && s90_idle_bad==1 && s90_idle_sec==0);
+ assert(login_of(k,T)==-1);
+ assert(s90_failures==0 && s90_block_until==0);
+ assert(lookup_of(id,T)==-1);
+ assert(s90_slots[slot].id[0]!=0);
+ const char *bad[]={"28801\n","60x","00\n","060","30\n\n"," 30\n","1234567","+30\n","\n",0};
+ for(int i=0;bad[i];i++){
+  write_idle(bad[i]);
+  assert(s90_load_idle()==0 && s90_idle_bad==1);
+  assert(login_of(k,T)==-1);
+  assert(s90_failures==0 && s90_block_until==0);
+ }
+ write_idle("28800\n");
+ assert(s90_load_idle()==1 && s90_idle_sec==28800 && s90_idle_bad==0);
+ write_idle("30");
+ assert(chmod(S90_IDLE,0)==0);
+ assert(s90_load_idle()==0 && s90_idle_bad==1);
+ assert(login_of(k,T)==-1);
+ assert(s90_failures==0 && s90_block_until==0);
+ assert(chmod(S90_IDLE,384)==0);
+ unlink(S90_IDLE);
+ assert(mkdir(S90_IDLE,0700)==0);
+ assert(s90_load_idle()==0 && s90_idle_bad==1);
+ assert(login_of(k,T)==-1);
+ assert(basic_of(k,T)==1);
+ assert(rmdir(S90_IDLE)==0);
+ char secret2[80];
+ { FILE *f=fopen(S90_SECRET,"rb"); assert(f); int n=(int)fread(secret2,1,sizeof secret2,f); fclose(f); assert(n==64); }
+ assert(memcmp(secret,secret2,64)==0);
+ assert(stat(S90_TOKEN,&st)==0 && (st.st_mode&0777)==0600);
+ write_idle("0\n");
+ slot=login_of(k,T); assert(slot>=0); copy_id(slot,id);
+ assert(lookup_of(id,T+5000)==slot);
+ write_idle("30\n");
+ assert(lookup_of(id,T+5000+30)==-1);
+ write_idle("0\n");
+ slot=login_of(k,T); assert(slot>=0); copy_id(slot,id);
+ write_idle("30\n");
+ s90_slots[slot].seen=T+50;
+ assert(lookup_of(id,T+10)==-1);
+ assert(s90_slots[slot].id[0]==0);
+ write_idle("0\n");
+ slot=login_of(k,T); assert(slot>=0);
+ s90_slots[slot].seen=T+10;
+ s90_clear();
+ assert(s90_slots[slot].id[0]==0 && s90_slots[slot].seen==0);
+ assert(lookup_of(id,T)==-1);
+ write_idle("nope");
+ for(int i=0;i<6;i++) assert(login_of("not-the-password",T)==-1);
+ assert(s90_failures==0 && s90_block_until==0);
+ write_idle("0\n");
+ for(int i=0;i<5;i++) assert(login_of("not-the-password",T)==-1);
+ assert(login_of("not-the-password",T)==-2);
+ assert(login_of(k,T)==-2);
+ assert(login_of(k,T+30)>=0);
+ return 0;}
+''', fast_rounds=True)
 if __name__=='__main__':unittest.main(verbosity=2)
