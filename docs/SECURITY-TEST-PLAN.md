@@ -30,9 +30,9 @@ Do not delete or loosen an existing assertion to land the change.
 | Credential exposure | Mode `0600` checks in `tools/test-cred90.py` and `tools/test-keys90.py`. | Backup files and the stock wireless argument list on the device. |
 | IPv4 and IPv6 | Guard tests apply both `iptables` and `ip6tables` names against a mock. | Upstream probes of both families. |
 | Startup ordering | `tools/test-boot-ssh93.py` checks the minute cron and the `ssh22` record. | The boot probe in `docs/WAN-BOOT-SSH.md`. |
-| Concurrent operations | Watchdog, xtables lock, and LCD flock tests. | Two administrators at once on the device. |
+| Concurrent operations | Watchdog, xtables lock, LCD flock, and the plain-TCP serial read in `tools/test-avail90.py`. | Two administrators at once on the device. TLS occupancy is not that stand-in. |
 | Malformed inputs | Session, loopback, and the HTTP fuzzer. | A hostile client against the TLS listener. |
-| Resource exhaustion | Login lockout in the session test. Fuzzer RSS and timeout caps. | Flash-full and CPU behavior on the device. |
+| Resource exhaustion | Login lockout in the session test and in `tools/test-avail90.py`. Fuzzer RSS and timeout caps. | Flash-full and CPU behavior on the device. The BZ.6.6.118 dashboard checks in `docs/AUTH-AVAILABILITY.md` were not run. |
 | Process crashes | `tools/test-lcd-recover40.py`, `tools/test-watchdog90.py`. | The uncovered LCD scenarios below. One simultaneous SIGKILL run is already recorded. |
 | Persistent storage | `tools/test-save90.py`, `tools/test-cred90.py`, and `tools/test-storage-budget.py`. The budget test is simulated: a staged archive, an over-budget rejection, and a missing recovery file. | The corrected stock installer on `main` had an independent `cfgmtd` readback on one BZ.6.6.118 router. The 400,000-byte budget is an application cap, not a flash write of a larger image. `v0.9.0-beta.3` packages that installer and was not a new physical run. The published `v0.9.0-beta.2` archive is an earlier installer. |
 | Recovery | Rollback text and watchdog restart tests. | Trial failure, owned removal, and reboot on a spare router. |
@@ -143,6 +143,18 @@ Still required before this regression case can be called fully revalidated:
 1. Repeat the simultaneous SIGKILL on a standard UTR running this recovery code. Without a reboot and without a flash write, `lcm-display` and `ulcmd` leave state `T` and stay running. A reused pid or a process this software did not stop is not signaled.
 2. Repeat a renderer-only kill and confirm the native processes still return.
 3. Record firmware, commands, and timestamps for any run beyond the single 40-second result above. Until those records exist, write "one 40-second simultaneous SIGKILL; other crash paths not run."
+
+### REG-AUTH-AVAILABILITY
+
+Status: open as a management-interface limit. No behavior change in the change that added this case. Not a routing outage and not an authentication bypass. Not run on a router.
+
+Host evidence, not a device result:
+
+- Positive: after the lockout window, the correct password succeeds, and a cookie issued before the window still looks up during it. A dead `utr-gateway-lan` pid is started by the `pidof` condition.
+- Negative: five failures reject the correct password until the window passes, including when the failures and the correct password are treated as different clients. The session functions take no client address.
+- Failure-mode: a plain TCP read with the empty `SIGALRM` handler returns and the same process serves the next client. A zero receive timeout does not; that stand-in is killed. A live pid is not replaced by the five-second loop.
+
+`python3 tools/test-avail90.py` is that host evidence. `python3 tools/test-session90.py` remains the hash and cookie suite. The design and the BZ.6.6.118 checklist are in `docs/AUTH-AVAILABILITY.md`. Those checks were not run. Idle session timeout is not part of this case.
 
 ## Release hardware that is not a regression case
 
