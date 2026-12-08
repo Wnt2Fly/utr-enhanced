@@ -15,6 +15,7 @@ This prerelease packages the corrected stock installer, the loopback `auth-secre
 - The gateway and backend compile inputs are tracked in `src/shipped/`. The shell scripts from the host replay are tracked in `src/runtime/`. `web/build-host.sh` compiles those C and header inputs with the existing installer compiler lines. `tools/test-shipped-source.py` checks the tracked files against a fresh generator run and, when the ARM cross compiler is installed, checks that the rebuilt binaries match. Historical installers remain. This is a host cross-compile check, not a router result.
 - Host quality gates for unit tests, ShellCheck, a secret scan, C analysis, sanitizers, and a short HTTP parser fuzz run. A green run is not a router result and does not publish a release.
 - A LAN-only Dropbear listen candidate. It is experimental, undeployed, and not hardware-validated. It does not close `REG-WAN-SSH-BOOT`.
+- The loopback dashboard document sends a Content-Security-Policy. The shipped inline script and stylesheet match by hash. Four style attributes match by hash with `'unsafe-hashes'`. The policy does not use `'unsafe-inline'`. The sign-in page is unchanged. `tools/test-csp-dashboard.py` is a host check, not a router result, and it does not close `REG-WAN-SSH-BOOT`.
 
 ### Changed
 

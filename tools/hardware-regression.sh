@@ -26,6 +26,11 @@ REG-LCD-DUAL-KILL
   case or REG-WAN-SSH-BOOT. Host file tools/test-lcd-recover40.py is not a
   device result.
 
+REG-DASHBOARD-CSP
+  Open. The dashboard Content-Security-Policy is a host check
+  (tools/test-csp-dashboard.py). A device browser has not loaded the page.
+  It does not close REG-WAN-SSH-BOOT.
+
 Record a device run in the release notes. Do not treat this script as evidence.
 EOF
 exit 2
