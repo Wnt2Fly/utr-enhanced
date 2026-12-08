@@ -433,21 +433,28 @@ class _Browser:
         shutil.rmtree(self.tmpdir, ignore_errors=True)
 
 
-SNAPSHOT = r'''JSON.stringify({
-  nav: document.querySelectorAll('#nav button').length,
-  svg: document.querySelectorAll('#nav svg').length,
-  bg: getComputedStyle(document.body).backgroundColor,
-  radius: getComputedStyle(document.getElementById('travelnotes')).borderRadius,
-  notes: getComputedStyle(document.getElementById('travelnotes')).backgroundColor,
-  colorH: getComputedStyle(document.getElementById('bgColor60')).height,
-  gap: getComputedStyle(document.querySelector('label[style]')).gap,
-  preview: getComputedStyle(document.getElementById('lcdPreview')).display,
-  health: document.getElementById('health').textContent,
-  pwned: window.__pwned === true,
-  evil: document.getElementById('xstyle') ? getComputedStyle(document.getElementById('xstyle')).color : '',
-  href: location.href,
-  v: window.__v
-})'''
+SNAPSHOT = r'''JSON.stringify((() => {
+  const css = (el, prop) => (el && el.nodeType === 1) ? getComputedStyle(el)[prop] : '';
+  const notes = document.getElementById('travelnotes');
+  const health = document.getElementById('health');
+  const evil = document.getElementById('xstyle');
+  return {
+    nav: document.querySelectorAll('#nav button').length,
+    svg: document.querySelectorAll('#nav svg').length,
+    bg: css(document.body, 'backgroundColor'),
+    radius: css(notes, 'borderRadius'),
+    notes: css(notes, 'backgroundColor'),
+    colorH: css(document.getElementById('bgColor60'), 'height'),
+    gap: css(document.querySelector('label[style]'), 'gap'),
+    preview: css(document.getElementById('lcdPreview'), 'display'),
+    health: health ? health.textContent : '',
+    pwned: window.__pwned === true,
+    hasX: !!evil,
+    evil: css(evil, 'color'),
+    href: location.href,
+    v: window.__v || []
+  };
+})())'''
 
 BEHAVIOR = r'''(() => {
   const before = getComputedStyle(document.body).backgroundColor;
@@ -499,22 +506,12 @@ class DashboardCspBrowser(unittest.TestCase):
         cls.thread = threading.Thread(target=cls.httpd.serve_forever, daemon=True)
         cls.thread.start()
         cls.origin = f'http://127.0.0.1:{cls.httpd.server_address[1]}'
-        try:
-            cls.browser = _Browser()
-        except RuntimeError as exc:
-            cls.httpd.shutdown()
-            raise unittest.SkipTest(
-                'chrome debugging port did not open; source checks still run (' + str(exc) + ')'
-            )
+        cls.browser = _Browser()
 
     @classmethod
     def tearDownClass(cls):
-        browser = getattr(cls, 'browser', None)
-        if browser is not None:
-            browser.close()
-        httpd = getattr(cls, 'httpd', None)
-        if httpd is not None:
-            httpd.shutdown()
+        cls.browser.close()
+        cls.httpd.shutdown()
 
     def load(self, path, ready):
         target, session = self.browser.open(self.origin + path)
@@ -557,8 +554,12 @@ class DashboardCspBrowser(unittest.TestCase):
         self.assertIn('script-src-elem', page['v'])
 
     def test_injected_script_and_style_are_blocked(self):
-        _session, page = self.load('/injected', lambda item: item['nav'] == 12 and 'script-src-elem' in item['v'])
+        _session, page = self.load(
+            '/injected',
+            lambda item: item['nav'] == 12 and item['hasX'] and 'script-src-elem' in item['v'],
+        )
         self.assertEqual(page['nav'], 12)
+        self.assertTrue(page['hasX'])
         self.assertFalse(page['pwned'])
         self.assertNotEqual(page['evil'], 'rgb(255, 0, 0)')
         self.assertIn('script-src-elem', page['v'])
