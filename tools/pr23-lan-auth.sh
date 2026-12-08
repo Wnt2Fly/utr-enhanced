@@ -353,6 +353,10 @@ baseline_files() {
 
 case "$op" in
   baseline)
+    if [ -e "$R/tmp/utr-hw-token-backup" ] || [ -L "$R/tmp/utr-hw-token-backup" ]; then
+      echo "FAIL: token backup exists" >&2
+      exit 1
+    fi
     baseline_files
     echo baseline_ok
     ;;

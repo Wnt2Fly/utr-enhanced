@@ -91,6 +91,9 @@ if "tr -d" in cmd and "auth-token" in cmd:
     sys.stdout.write(pathlib.Path({str(state / "token")!r}).read_text())
     sys.exit(0)
 op = sys.argv[-1]
+if op == "baseline" and pathlib.Path({str(state / "fail-baseline")!r}).exists():
+    sys.stderr.write("FAIL: token backup exists\\n")
+    sys.exit(1)
 replies = {{
     "baseline": "baseline_ok\\n",
     "snapshot": "snapshots_ok\\n",
@@ -577,6 +580,28 @@ def test_remote_router_scripts():
         health.write_bytes(saved_health)
         health.chmod(0o755)
 
+        backup = root / 'tmp' / 'utr-hw-token-backup'
+        stale = b'stale-backup-not-the-live-token'
+        backup.write_bytes(stale)
+        backup.chmod(0o600)
+        refused = run_remote(root, 'baseline', blobs, bin_dir)
+        require(refused.returncode != 0, 'baseline accepted a stale token backup')
+        require('token backup exists' in refused.stderr, refused.stderr)
+        require(token.read_bytes() == original, 'baseline consumed a stale token backup')
+        require(backup.read_bytes() == stale, 'baseline overwrote a stale token backup')
+        require(gateway.read_bytes() == blobs['main'], 'baseline changed the gateway')
+        backup.unlink()
+        backup.symlink_to('missing-token-backup')
+        dangling = run_remote(root, 'baseline', blobs, bin_dir)
+        require(dangling.returncode != 0, 'baseline accepted a dangling token backup')
+        require('token backup exists' in dangling.stderr, dangling.stderr)
+        require(backup.is_symlink(), 'baseline replaced the dangling symlink')
+        require(not backup.exists(), 'dangling symlink was materialized')
+        require(os.readlink(backup) == 'missing-token-backup', 'dangling symlink target changed')
+        require(token.read_bytes() == original, 'baseline consumed a dangling token backup')
+        require(gateway.read_bytes() == blobs['main'], 'baseline changed the gateway')
+        backup.unlink()
+
         snap = run_remote(root, 'snapshot', blobs, bin_dir)
         require(snap.returncode == 0 and 'snapshots_ok' in snap.stdout, snap.stderr)
 
@@ -730,6 +755,29 @@ def test_password_escaping():
     print('password escaping ok')
 
 
+def test_stale_backup_stops_before_swap():
+    home, bin_dir, env, state, _blobs = fresh()
+    try:
+        (state / 'fail-baseline').write_text('1')
+        for args in (['--preflight'], ['--run']):
+            state.joinpath('ssh.log').write_text('')
+            state.joinpath('scp.log').write_text('')
+            proc = run(home, args, env, bin_dir)
+            blob = proc.stdout + proc.stderr
+            require(proc.returncode != 0, blob)
+            require('FAIL: baseline' in blob, blob)
+            require('PASS preflight' not in proc.stdout, proc.stdout)
+            require('PASS pr23_lan_auth' not in proc.stdout, proc.stdout)
+            require('PASS restore' not in proc.stdout, proc.stdout)
+            argv = [line[5:] for line in state.joinpath('ssh.log').read_text().splitlines() if line.startswith('ARGV ')]
+            require(len(argv) == 1 and argv[0].endswith(' - baseline'), argv)
+            require(not any(line.endswith(' - restore') for line in argv), argv)
+            require(state.joinpath('scp.log').read_text() == '', 'stale backup still copied a gateway')
+    finally:
+        shutil.rmtree(home)
+    print('stale backup stops before swap ok')
+
+
 def test_token_restore_failure_still_restores_gateway():
     home, bin_dir, env, state, _blobs = fresh()
     try:
@@ -805,6 +853,7 @@ def main():
     test_main_layouts()
     test_password_escaping()
     test_failed_check_restores_and_skips()
+    test_stale_backup_stops_before_swap()
     test_token_restore_failure_still_restores_gateway()
     test_interrupt_restores()
     test_remote_router_scripts()
