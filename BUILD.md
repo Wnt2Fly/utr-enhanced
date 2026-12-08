@@ -157,3 +157,9 @@ The password file is still `admin-password` in that backup directory. Certificat
 The storage line on this tree is `Storage projection:` and the budget in `tools/storage-budget.sh` is `400000` bytes plus a `20000` byte reserve in the comparison. A failure prints `Storage budget check failed before flash was written` or `PRE-DEPLOYMENT ABORT`.
 
 This host build was not installed on a router from this documentation change. The physical lifecycle recorded for the corrected installer is summarized in [INSTALL.md](INSTALL.md) and [CHANGELOG.md](CHANGELOG.md). It is one BZ.6.6.118 run. It is not a result for an untested compiler, macOS, or a different firmware.
+
+## Candidate workflow
+
+`.github/workflows/candidate-build.yml` runs on pull requests and on pushes to `main`. It builds `utr-gateway-lan` and `utr-web.gz` from that run's commit with `./web/build-host.sh`, using `arm-linux-gnueabihf-gcc` (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0, `libc6-dev-armhf-cross` 2.39-0ubuntu8cross1, and Python `zopfli` 0.4.3. The job builds twice and compares the binaries, writes a candidate installation archive and `SHA256SUMS`, and checks the 400000-byte storage budget and the 20000-byte reserve. Its permissions are `contents: read`, `attestations: write`, and `id-token: write`. Those attestation permissions are not publication permissions. The workflow has no publish job. The quality workflow still does not build this archive.
+
+A downloaded candidate can be checked with `gh attestation verify utr-enhanced-candidate.tar.gz --repo Wnt2Fly/utr-enhanced` when the runner produced an attestation. A green run is a host build of that commit. It is not a router result, and it does not replace `v0.9.0-beta.3`.
