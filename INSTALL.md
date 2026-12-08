@@ -38,7 +38,7 @@ Trial removed; flash readback checked.
 
 What that command removes:
 
-- The Enhanced directory, after moving it to a new `/tmp/utr90-removed.XXXXXX` directory on the router. Another removal uses a different directory. Removal does not copy the private backup back. The superseded `v0.9.0-beta.2` archive used a fixed `/tmp/utr90-removed` path and refused a second removal while that path existed. This archive does not.
+- The Enhanced directory, after moving it to a new `/tmp/utr90-removed.XXXXXX` directory on the router. That directory is mode `0700`. It holds the removed tree, and a failed flash write puts that tree back from it. It stays after success until you delete it or `/tmp` is cleared. Another removal uses a different directory. Removal does not delete `/etc/dropbear/authorized_keys` or `/etc/persistent/.ssh/authorized_keys`, and it does not copy the private backup back. The superseded `v0.9.0-beta.2` archive used a fixed `/tmp/utr90-removed` path and refused a second removal while that path existed. This archive does not.
 - The Enhanced service and the dashboard listeners. The script then requires that nothing is listening on ports 8443 or 8080.
 - The startup job this installer added at commit, and the saved cron status from before that job. Other lines in the router's configuration file stay.
 - Its firewall rules, on both IPv4 and IPv6, when those rules still match what Enhanced installed. If they do not match, removal stops.
@@ -63,6 +63,8 @@ The private backup is created at trial, on your computer, before the Enhanced di
 | `persistent.tar.gz` | A gzip archive of `/etc/persistent` at the start of trial. The script checks that the gzip file is intact. |
 | `admin-password` | The dashboard password generated during trial. It is not a previous router password. |
 | `utr.crt` | The certificate generated during trial. |
+
+The directory is mode `0700`. Those four files are mode `0600`. `persistent.tar.gz` is the pre-install tree. `auth-secret` and `utr.key` are not in that folder. `auth-secret` is created later on the router. `utr.key` stays on the router, mode `0600`. Each trial makes a new directory. The installer does not delete older ones. Delete a directory under `~/utr-private-backups/` yourself when you no longer need that password. Nothing prunes them. Encrypting the folder, if you want that, is your disk encryption or another tool you already use. The installer does not require one.
 
 The installer has no command that copies `system.cfg` and `persistent.tar.gz` back onto the router. That copy-back is not a verified restore. If the flash write during removal fails, this archive puts the Enhanced directory back, restores the configuration file it was about to write, and starts the service again. It does not apply the private backup. That path has not been validated as an exact return to the pre-install router.
 
@@ -161,6 +163,8 @@ chmod 700 /etc/dropbear /etc/persistent/.ssh
 chmod 600 /etc/dropbear/authorized_keys /etc/persistent/.ssh/authorized_keys
 ```
 
+To revoke a key later, delete that line from both files. Enhanced copies a persistent line back onto the runtime file when the runtime file is missing it, and it keeps a runtime line that is no longer in the persistent file. Editing only one file does not revoke the key. Removal does not delete either file.
+
 ## 7. Host key and the `utr` alias
 
 Learn the host key before you trust it.
@@ -243,6 +247,8 @@ utr-enhanced-beta3.tar.gz: OK
 
 The checksum recorded for `utr-enhanced-beta3.tar.gz` is `dabd2190601b918cbdec38bbd706e73fb9c506e765766f03336058f89e488f72`.
 
+A match is integrity of the file against `SHA256SUMS`. It is not a signature and it does not identify the publisher. Two host rebuilds that match are reproducibility. They are not CI provenance. The quality workflow does not build this archive.
+
 ## 11. Extract
 
 **Host:**
@@ -252,7 +258,7 @@ tar -xzf utr-enhanced-beta3.tar.gz
 cd utr-enhanced-beta3
 ```
 
-The archive contains `install.sh`, `tools/stock90.sh`, `tools/stock-config90.py`, `tools/runtime-manifest.py`, `tools/storage-budget.sh`, `runtime/` (including `v05/lcd-recover40.sh`), `licenses/`, `LICENSE`, and a short `README.md`. `runtime/SHA256SUMS` is the manifest the trial compares. Check it before trial.
+The archive contains `install.sh`, `tools/stock90.sh`, `tools/stock-config90.py`, `tools/runtime-manifest.py`, `tools/storage-budget.sh`, `runtime/` (including `v05/lcd-recover40.sh`), `licenses/`, `LICENSE`, `RELINK.md`, and a short `README.md`. It does not include a separate source tarball. `runtime/SHA256SUMS` is the manifest the trial compares. Check it before trial.
 
 **Host:**
 
@@ -316,7 +322,7 @@ Storage projection: N bytes; with reserve: M / 400000 bytes
 
 `N` is the measured archive plus configuration. `M` is `N` plus a 20,000-byte reserve. The script stops when `M` is greater than `400000`. There is no separate success word for that line.
 
-The backup directory is mode `0700` under `~/utr-private-backups/`. It contains `admin-password`, `utr.crt`, `system.cfg`, and `persistent.tar.gz`. Do not publish that directory.
+The backup directory is mode `0700` under `~/utr-private-backups/`. The files are mode `0600`: `admin-password`, `utr.crt`, `system.cfg`, and `persistent.tar.gz`. `auth-secret` and `utr.key` are not in that folder. Do not publish that directory. Delete old directories yourself. The installer does not prune them.
 
 If the script prints `Trial failed...`, go to [Removal and a failed install](#18-removal-and-a-failed-install). Do not reboot first.
 
@@ -335,7 +341,7 @@ Replace the path with the one the trial printed. The username is `admin`. The fi
 
 ## 15. HTTPS certificate
 
-The trial certificate is self-signed. The subject is `/CN=UTR Enhanced Local` and the subject alternative name is `IP:192.168.29.1`. Those values are what `tools/stock90.sh` passes to `openssl req`.
+The trial certificate is self-signed RSA 2048. It lasts 365 days. The subject is `/CN=UTR Enhanced Local` and the subject alternative name is `IP:192.168.29.1`. Those values are what `tools/stock90.sh` passes to `openssl req`. The key is unencrypted so the gateway can start unattended. On the router the key is mode `0600`. The workstation backup receives `utr.crt` and does not receive `utr.key`.
 
 **Host:**
 

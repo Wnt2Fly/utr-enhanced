@@ -86,7 +86,7 @@ Uninstall removes the Enhanced files, its service, the startup job this installe
 
 Settings you changed while Enhanced was in use stay. That includes Save settings to flash and changes made in the UniFi app. Reboot clears temporary driver settings that were not saved. It does not restore the earlier configuration.
 
-Trial saved a private copy on your computer, under `~/utr-private-backups/`. The folder holds `system.cfg` and `persistent.tar.gz` from the moment trial started, plus the generated `admin-password` and `utr.crt`. The installer never copies that folder back onto the router. There is no verified restore command that makes the router match it.
+Trial saved a private copy on your computer, under `~/utr-private-backups/`. The directory is mode `0700`. The files are mode `0600`: `system.cfg` and `persistent.tar.gz` from the moment trial started, plus the generated `admin-password` and `utr.crt`. `auth-secret` and `utr.key` are not in that folder. Delete old backup directories yourself. The installer does not prune them. It never copies that folder back onto the router. There is no verified restore command that makes the router match it.
 
 Factory reset is the router's own reset, not this command. It removes the router's existing configuration. Use it only when that is what you want.
 
@@ -96,7 +96,7 @@ The checks after uninstall are in [INSTALL.md](INSTALL.md#will-uninstall-put-the
 
 The current install guide is [INSTALL.md](INSTALL.md). It covers SSH, the published archive, checksums, trial, the generated admin password, certificate checks, commit, reboot, and removal.
 
-Download [utr-enhanced-beta3.tar.gz](https://github.com/Wnt2Fly/utr-enhanced/releases/download/v0.9.0-beta.3/utr-enhanced-beta3.tar.gz) and [SHA256SUMS](https://github.com/Wnt2Fly/utr-enhanced/releases/download/v0.9.0-beta.3/SHA256SUMS) from the v0.9.0-beta.3 release. Verify the checksum before you extract. The commands are in the guide. The checksum for `utr-enhanced-beta3.tar.gz` is `dabd2190601b918cbdec38bbd706e73fb9c506e765766f03336058f89e488f72`.
+Download [utr-enhanced-beta3.tar.gz](https://github.com/Wnt2Fly/utr-enhanced/releases/download/v0.9.0-beta.3/utr-enhanced-beta3.tar.gz) and [SHA256SUMS](https://github.com/Wnt2Fly/utr-enhanced/releases/download/v0.9.0-beta.3/SHA256SUMS) from the v0.9.0-beta.3 release. Verify the checksum before you extract. The commands are in the guide. The checksum for `utr-enhanced-beta3.tar.gz` is `dabd2190601b918cbdec38bbd706e73fb9c506e765766f03336058f89e488f72`. That checksum is integrity of the download. It is not publisher authenticity. Two host rebuilds that match are reproducibility, not CI provenance.
 
 That archive is the published installer. It was not run on a router. Hardware results in the changelog are for the corrected installer already on `main` before this archive was packed. Do not follow older notes in place of the guide. [docs/STOCK-INSTALL-90.md](docs/STOCK-INSTALL-90.md) only points here.
 
@@ -106,7 +106,7 @@ To compile and package a runtime yourself, use [BUILD.md](BUILD.md). That path u
 
 The service runs as root. Commit writes the router's persistent configuration. Rollback of a developer upgrade restores application files. It is not a factory restore. Owned removal is only for an install this stock installer created.
 
-`REG-WAN-SSH-BOOT` is an open historical finding. Historical WAN IPv6 SSH exposure was observed on an earlier development configuration where native IPv6 firewall configuration was missing. Cause and attribution remain undetermined. No disclosure process is underway. It was not reproduced on the current hardware-tested configuration. Warm and cold boots passed with zero observed successful WAN IPv6 SSH connections. Six steady-state IPv4 and IPv6 WAN management port tests passed. Polling cannot exclude short windows. The LAN SSH candidate is experimental and undeployed. Reporting and the rest of the current limitations are in [SECURITY.md](SECURITY.md).
+`REG-WAN-SSH-BOOT` is an open historical finding. Historical WAN IPv6 SSH exposure was observed on an earlier development configuration where native IPv6 firewall configuration was missing. Cause and attribution remain undetermined. No disclosure process is underway. It was not reproduced on the current hardware-tested configuration. Native firewall protection can already be operating while the Enhanced guard is not yet running. Warm and cold boots passed with zero observed successful WAN IPv6 SSH connections. Six steady-state IPv4 and IPv6 WAN management port tests passed. Polling cannot exclude short windows. The LAN SSH candidate is experimental and undeployed. The published Beta 3 tarball was not installed on hardware. Reporting and the rest of the current limitations are in [SECURITY.md](SECURITY.md).
 
 ## Project links
 

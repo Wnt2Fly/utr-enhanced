@@ -2,7 +2,9 @@
 
 This page is how to compile the ARM programs from source and how to install a runtime directory you built, without using the precompiled binaries in `utr-enhanced-beta3.tar.gz`.
 
-The published tag `v0.9.0-beta.3` is built from this git tree with `./web/build-host.sh`, `gcc-arm-linux-gnueabihf`, and the `zopfli` module. That archive was not run on a router. It does not include a separate source tarball or `RELINK.md`.
+The published tag `v0.9.0-beta.3` is built from this git tree with `./web/build-host.sh`, `gcc-arm-linux-gnueabihf`, and the `zopfli` module. That archive was not run on a router. It does not include a separate source tarball. The runtime archive does include `RELINK.md`.
+
+A checksum of that archive is integrity of the downloaded bytes. It is not publisher authenticity. Where the release notes say two host rebuilds matched, that match is reproducibility. It is not CI provenance. The quality workflow does not build the archive.
 
 The older tag `v0.9.0-beta.2` is commit `1de943a`. Its release notes say both application executables were cross-compiled with `arm-linux-gnueabihf-gcc` 13.3.0 and `libc6-dev-armhf-cross` 2.39-0ubuntu8cross1, then reproduced from `utr-enhanced-beta2-source.tar.gz`. `utr-enhanced-beta2-third-party-source.tar.gz` is the glibc and GCC source named in `RELINK.md` inside that older runtime archive. That file is not in the git tag. Modified-library relinking was not exercised. This guide does not repeat that reproduction, and it does not claim a new byte-for-byte match with Beta 2.
 

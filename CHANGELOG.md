@@ -41,6 +41,16 @@ Development and release rules are in `AGENTS.md`, `THREAT-MODEL.md`, `SECURITY.m
 
 One 40-second test on firmware BZ.6.6.118 used SIGKILL of `utr40-render` and `utr40-guard` together. The watchdog restored `lcm-display` and `ulcmd` within four seconds. Continuous custom rendering restarted within ten seconds and stayed active for the rest of that test. That is the only hardware run of this simultaneous-crash path. It does not cover a renderer-only kill, other signals, reboot, or a repeated suite. Host coverage is `tools/test-lcd-recover40.py`.
 
+## Unreleased — Operator documentation
+
+Documentation only. No runtime change and no new release.
+
+- Workstation backups are a mode `0700` directory of mode `0600` files: `system.cfg`, pre-install `persistent.tar.gz`, `admin-password`, and `utr.crt`. `auth-secret` and `utr.key` are not in that folder. The operator deletes old directories. Nothing prunes them.
+- Revoking an SSH key means editing both Dropbear key files. `/tmp/utr90-removed.XXXXXX` stays until the operator deletes it or `/tmp` is cleared.
+- A signed-in admin can still change uplinks, Wi-Fi, network settings, the VPN kill switch, flash, and supported LCD actions.
+- A checksum is integrity. Two host rebuilds that match are reproducibility. Neither is publisher authenticity or CI provenance. The Beta 3 archive includes `RELINK.md` and does not include a separate source tarball.
+- Native firewall protection can already be operating while the Enhanced guard is not yet running. `REG-WAN-SSH-BOOT` stays an open historical finding. The published Beta 3 tarball was not installed on hardware.
+
 ## 0.9.0-beta.2
 
 Tag `v0.9.0-beta.2`, commit `1de943a`. GitHub release: UTR Enhanced 0.9 Public Beta 2. The dashboard, About card, and login footer say 0.9 Beta 2.
