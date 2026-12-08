@@ -277,7 +277,7 @@ class Tests(unittest.TestCase):
         self.assertIn('#define S90_TTL 28800UL', session)
         self.assertIn('#define S90_COUNT 8', session)
         self.assertIn('for(unsigned int c=1;c<rounds;c++)', session)
-        self.assertNotIn('alarm', session[session.index('static void s90_pbkdf2'):session.index('static int s90_hexval')])
+        self.assertNotIn('alarm', session[session.index('static int s90_pbkdf2'):session.index('static int s90_hexval')])
         self.assertIn('slot90=credential90?s90_lookup(req,now90):-1', patch)
         self.assertIn('slot90<0&&(basic90=s90_basic(req,now90))<=0', patch)
         self.assertIn('Too many attempts. Wait 30 seconds and try again.', login)
