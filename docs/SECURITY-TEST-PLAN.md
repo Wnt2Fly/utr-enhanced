@@ -156,6 +156,18 @@ Host evidence, not a device result:
 
 `python3 tools/test-avail90.py` is that host evidence. `python3 tools/test-session90.py` remains the hash and cookie suite. The design and the BZ.6.6.118 checklist are in `docs/AUTH-AVAILABILITY.md`. Those checks were not run. Idle session timeout is not part of this case.
 
+### REG-DASHBOARD-CSP
+
+Status: open. The loopback dashboard document sends a Content-Security-Policy. No router browser has loaded that header. This does not close `REG-WAN-SSH-BOOT`.
+
+Host evidence, not a device result:
+
+- Positive: `tools/test-csp-dashboard.py` checks the policy hashes against the shipped page. When `google-chrome` is installed, that test loads the page and checks navigation, the theme switch, inline style, and the password form handler.
+- Negative: a changed script, stylesheet, or style attribute is absent from the policy. An added inline script does not run when Chrome is installed.
+- Failure-mode: the document header is a complete literal. The shared 512-byte `header()` buffer is not used for this response, because that buffer would cut the header off. A script hash that does not match does not run the inline script.
+
+The sign-in page still allows `'unsafe-inline'` and was not part of this change. GitHub Actions does not install Chrome, so the browser portion does not run there.
+
 ## Release hardware that is not a regression case
 
 These are required before a downloadable release and are also absent from CI.
