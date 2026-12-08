@@ -323,10 +323,10 @@ jobs:
               for i in range(1, len(parts)):
                   parents.add("/".join(parts[:i]))
           patterns = (
-              re.compile(br"-----BEGIN (?:[A-Z0-9 ]+ )?PRIVATE KEY-----"),
-              re.compile(br"(?:gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{40,})"),
-              re.compile(br"AKIA[A-Z0-9]{16}"),
-              re.compile(br"YWRtaW46[A-Za-z0-9+/]{24,}"),
+              ("private-key", re.compile(br"-----BEGIN (?:[A-Z0-9 ]+ )?PRIVATE KEY-----")),
+              ("github-token", re.compile(br"(?:gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{40,})")),
+              ("aws-access-key", re.compile(br"AKIA[A-Z0-9]{16}")),
+              ("basic-auth", re.compile(br"YWRtaW46[A-Za-z0-9+/]{24,}")),
           )
           names = re.compile(
               r"(?i)(?:^|/)(?:auth-token|admin-password|system\.cfg|settings|[^/]+\.key|[^/]+\.pem|profiles\.json|persistent\.tar\.gz|firmware[^/]*)$"
@@ -351,7 +351,7 @@ jobs:
                   files[name] = data
                   for label, pattern in patterns:
                       if pattern.search(data):
-                          raise SystemExit("secret pattern in " + name)
+                          raise SystemExit("secret pattern in " + name + ": " + label)
           missing = expected - set(files)
           if missing:
               raise SystemExit("missing archive files: " + ", ".join(sorted(missing)))
