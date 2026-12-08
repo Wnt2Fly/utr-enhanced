@@ -1,5 +1,9 @@
 # UTR Enhanced
 
+[![Download Latest Beta](https://img.shields.io/static/v1?label=Download%20Latest%20Beta&message=v0.9.0-beta.3&color=2ea44f&style=for-the-badge)](https://github.com/Wnt2Fly/utr-enhanced/releases/tag/v0.9.0-beta.3)
+
+[Download Latest Beta](https://github.com/Wnt2Fly/utr-enhanced/releases/tag/v0.9.0-beta.3)
+
 <a href="https://buymeacoffee.com/wnt2fly"><img src="https://cdn.buymeacoffee.com/buttons/v2/default-orange.png" alt="Buy me a coffee" height="40" width="auto"></a>
 
 UTR Enhanced is an unofficial local HTTPS dashboard and LCD renderer for the UniFi Travel Router. It runs beside stock firmware. It does not replace the kernel or the bootloader, and it does write persistent configuration.
