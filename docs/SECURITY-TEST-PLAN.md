@@ -156,6 +156,16 @@ Host evidence, not a device result:
 
 `python3 tools/test-avail90.py` is that host evidence. `python3 tools/test-session90.py` remains the hash and cookie suite. The design and the BZ.6.6.118 checklist are in `docs/AUTH-AVAILABILITY.md`. Those checks were not run. Idle session timeout is not part of this case.
 
+### REG-SESSION-IDLE
+
+Status: open. Not run on a router. Do not merge the idle-expiration change before the checks in `docs/SESSION-IDLE.md` are recorded on firmware BZ.6.6.118. A green host workflow is not that record.
+
+Host evidence is simulated. `tools/test-session90.py` compiles `web/session90.h` and passes a synthetic `now`. It does not read the router's `/proc/uptime` and it does not write flash.
+
+- Positive: a missing `session-idle` file and a file containing `0` keep the eight-hour absolute life. A file containing `30` accepts a cookie 29 seconds after the last accepted use, refreshes that use, and still rejects the cookie at the eight-hour absolute limit. The cookie line stays `__Host-utr90`, `Max-Age=28800`, `Secure`, `HttpOnly`, `SameSite=Strict`.
+- Negative: the same `30` file rejects the cookie at 30 seconds with no intervening use, rejects a duplicate cookie without refreshing the slot, and rejects the loopback secret as a login. Basic API authentication does not read the idle file.
+- Failure-mode: an empty file, a non-canonical value, a value above 28800, a directory, an unreadable file, and `now` of 0 reject the session and do not move `s90_failures` or `s90_block_until`. A clock step backward while idle is enabled clears the slot. Fixing the file to `0` allows login again.
+
 ## Release hardware that is not a regression case
 
 These are required before a downloadable release and are also absent from CI.

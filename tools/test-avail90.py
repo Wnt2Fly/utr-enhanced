@@ -273,7 +273,8 @@ class Tests(unittest.TestCase):
         self.assertLess(basic_fn.index('s90_block_until'), basic_fn.index('s90_presented_ok'))
         lookup_fn = session[session.index('static int s90_lookup'):session.index('static int s90_new')]
         self.assertNotIn('s90_block_until', lookup_fn)
-        self.assertNotIn('idle', lookup_fn)
+        self.assertNotIn('s90_failures', lookup_fn)
+        self.assertIn('s90_load_idle()', lookup_fn)
         self.assertIn('#define S90_TTL 28800UL', session)
         self.assertIn('#define S90_COUNT 8', session)
         self.assertIn('for(unsigned int c=1;c<rounds;c++)', session)
@@ -506,11 +507,13 @@ class Tests(unittest.TestCase):
         self.assertEqual(spread.evals, 40)
         self.assertEqual(len(spread.slots), 8)
 
-    def test_idle_timeout_stays_a_later_change(self):
+    def test_lookup_idle_does_not_use_the_lockout(self):
         session = SESSION.read_text()
         lookup = session[session.index('static int s90_lookup'):session.index('static int s90_new')]
         self.assertIn('#define S90_TTL 28800UL', session)
-        self.assertNotIn('idle', lookup)
+        self.assertIn('s90_load_idle()', lookup)
+        self.assertNotIn('s90_block_until', lookup)
+        self.assertNotIn('s90_failures', lookup)
         design = DESIGN.read_text()
         self.assertIn('Idle session timeout is not part of this change.', design)
         self.assertIn('BZ.6.6.118', design)

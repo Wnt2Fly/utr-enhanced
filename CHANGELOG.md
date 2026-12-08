@@ -60,6 +60,14 @@ Host tests and a written design. No gateway, lockout, or session behavior change
 - The design and the BZ.6.6.118 checks that are still required are in [docs/AUTH-AVAILABILITY.md](docs/AUTH-AVAILABILITY.md). Those checks were not run.
 - Idle session timeout is not part of this change.
 
+## Unreleased — Idle session expiration
+
+Host tests and a written design. No release. Do not merge before the BZ.6.6.118 checks in `docs/SESSION-IDLE.md` are recorded.
+
+- Browser sessions can expire after a configurable idle period. The setting is `/etc/persistent/utr-enhanced/v05/session-idle`. A missing file, or a file containing `0`, keeps today's eight-hour absolute life. The cookie stays `__Host-utr90` with `Max-Age=28800`, `Secure`, `HttpOnly`, and `SameSite=Strict`.
+- A missing file is the default. An empty, unreadable, or non-canonical file rejects browser sessions and does not move the five-failure lockout. Basic API authentication is unchanged. PBKDF2 stays 100000 rounds. The loopback `auth-secret` is unchanged.
+- This change does not write the idle file, does not call `cfgmtd`, and does not add a dashboard control. `REG-WAN-SSH-BOOT` stays open.
+
 ## 0.9.0-beta.2
 
 Tag `v0.9.0-beta.2`, commit `1de943a`. GitHub release: UTR Enhanced 0.9 Public Beta 2. The dashboard, About card, and login footer say 0.9 Beta 2.

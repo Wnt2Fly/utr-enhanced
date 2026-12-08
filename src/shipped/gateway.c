@@ -106,7 +106,7 @@ extern int chmod(const char *,unsigned int);
    is not used because one login would risk that deadline. The count is fixed
    so the on-disk verifier stays 100 characters. */
 #define S90_ROUNDS 100000
-struct s90_slot { char id[65]; unsigned long until; };
+struct s90_slot { char id[65]; unsigned long until; unsigned long seen; };
 static struct s90_slot s90_slots[S90_COUNT];
 static char s90_credential[101];
 static int s90_credential_len;
@@ -115,7 +115,7 @@ static int s90_verifier_len;
 static unsigned int s90_failures;
 static unsigned long s90_block_until;
 static int s90_equal(const char *a,const char *b,unsigned int n){unsigned char d=0;for(unsigned int i=0;i<n;i++)d|=(unsigned char)a[i]^(unsigned char)b[i];return d==0;}
-static void s90_clear(void){for(int i=0;i<S90_COUNT;i++){s90_slots[i].id[0]=0;s90_slots[i].until=0;}}
+static void s90_clear(void){for(int i=0;i<S90_COUNT;i++){s90_slots[i].id[0]=0;s90_slots[i].until=0;s90_slots[i].seen=0;}}
 static int s90_read(const char *path,char *buf,int max){int f=open(path,0);if(f<0)return -1;int n=read(f,buf,max);close(f);return n;}
 static unsigned int s90_rotr(unsigned int x,unsigned int n){return (x>>n)|(x<<(32-n));}
 static void s90_block(unsigned int h[8],const unsigned char blk[64]){
@@ -253,10 +253,72 @@ static int s90_presented_ok(const char *v,int n){
  }
  return n==s90_verifier_len&&s90_equal(v,s90_verifier,(unsigned)n);
 }
+/* Idle limit for browser sessions. 0 keeps today's absolute S90_TTL life.
+   A missing session-idle file is that default. Linux ENOENT is 2 on glibc and musl.
+   The gateway already resolves open/read through libc.so; __errno_location is the same split. */
+#define S90_IDLE "/etc/persistent/utr-enhanced/v05/session-idle"
+static unsigned long s90_idle_sec;
+static int s90_idle_bad;
+extern int *__errno_location(void);
+static int s90_parse_idle(const char *b,int n,unsigned long *out){
+ if(n>0&&b[n-1]=='\n')n--;
+ if(n<1||n>5)return 0;
+ if(b[0]=='0'&&n!=1)return 0;
+ unsigned long x=0;
+ for(int i=0;i<n;i++){
+  if(b[i]<'0'||b[i]>'9')return 0;
+  x=x*10u+(unsigned)(b[i]-'0');
+ }
+ if(x>S90_TTL)return 0;
+ *out=x;
+ return 1;
+}
+static int s90_idle_reject(void){s90_idle_sec=0;s90_idle_bad=1;return 0;}
+static int s90_load_idle(void){
+ char b[8]; int n=0; int f=open(S90_IDLE,0);
+ if(f<0){
+  if(*__errno_location()==2){s90_idle_sec=0;s90_idle_bad=0;return 1;}
+  return s90_idle_reject();
+ }
+ while(n<7){
+  int r=read(f,b+n,7-n);
+  if(r<0){close(f);return s90_idle_reject();}
+  if(r==0)break;
+  n+=r;
+ }
+ if(n>=7){close(f);return s90_idle_reject();}
+ close(f);
+ unsigned long x=0;
+ if(n<1||!s90_parse_idle(b,n,&x))return s90_idle_reject();
+ s90_idle_sec=x; s90_idle_bad=0; return 1;
+}
+static void s90_drop(int i){s90_slots[i].id[0]=0;s90_slots[i].until=0;s90_slots[i].seen=0;}
 static int s90_basic(const char *r,unsigned long now){int n;const char *v=s90_header(r,"authorization",&n);if(!s90_flag(r,"x-utr-api"))return 0;if(!now)return 0;if(now<s90_block_until)return -2;if(!(v&&n>=6&&!strncmp(v,"Basic ",6)&&s90_presented_ok(v+6,n-6))){if(++s90_failures>=5){s90_failures=0;s90_block_until=now+30;}return 0;}s90_failures=0;s90_block_until=0;return 1;}
-static int s90_lookup(const char *r,unsigned long now){int n;const char *v=s90_header(r,"cookie",&n);const char *id=0;if(!v||!now)return -1;const char *e=v+n;while(v<e){while(v<e&&(*v==' '||*v==';'||*v=='\t'))v++;const char *z=v;while(z<e&&*z!=';')z++;if(z-v==77&&!strncmp(v,"__Host-utr90=",13)){if(id)return -1;id=v+13;}v=z;}if(!id)return -1;for(int i=0;i<S90_COUNT;i++)if(s90_slots[i].id[0]&&s90_slots[i].until>now&&s90_equal(id,s90_slots[i].id,64))return i;return -1;}
-static int s90_new(unsigned long now){unsigned char b[32];char hex[]="0123456789abcdef";int f=open("/dev/urandom",0);if(f<0)return -1;int n=0;while(n<32){int r=read(f,b+n,32-n);if(r<=0){close(f);return -1;}n+=r;}close(f);int j=-1;for(int i=0;i<S90_COUNT;i++)if(!s90_slots[i].id[0]||s90_slots[i].until<=now){j=i;break;}if(j<0){j=0;for(int i=1;i<S90_COUNT;i++)if(s90_slots[i].until<s90_slots[j].until)j=i;}for(int i=0;i<32;i++){s90_slots[j].id[2*i]=hex[b[i]>>4];s90_slots[j].id[2*i+1]=hex[b[i]&15];}s90_slots[j].id[64]=0;s90_slots[j].until=now+S90_TTL;return j;}
-static int s90_login(const char *r,unsigned long now){int n;const char *v=s90_header(r,"x-utr-login",&n);if(!now||!s90_flag(r,"x-utr-action"))return -1;if(now<s90_block_until)return -2;if(!v||!s90_presented_ok(v,n)){if(++s90_failures>=5){s90_failures=0;s90_block_until=now+30;}return -1;}s90_failures=0;s90_block_until=0;return s90_new(now);}
+static int s90_lookup(const char *r,unsigned long now){
+ int n; const char *v=s90_header(r,"cookie",&n); const char *id=0;
+ if(!v||!now)return -1;
+ if(!s90_load_idle())return -1;
+ const char *e=v+n;
+ while(v<e){
+  while(v<e&&(*v==' '||*v==';'||*v=='\t'))v++;
+  const char *z=v; while(z<e&&*z!=';')z++;
+  if(z-v==77&&!strncmp(v,"__Host-utr90=",13)){if(id)return -1;id=v+13;}
+  v=z;
+ }
+ if(!id||s90_idle_bad)return -1;
+ for(int i=0;i<S90_COUNT;i++){
+  if(!s90_slots[i].id[0]||!s90_equal(id,s90_slots[i].id,64))continue;
+  if(s90_slots[i].until<=now)return -1;
+  if(s90_idle_sec){
+   if(!s90_slots[i].seen||now<s90_slots[i].seen||now-s90_slots[i].seen>=s90_idle_sec){s90_drop(i);return -1;}
+  }
+  s90_slots[i].seen=now;
+  return i;
+ }
+ return -1;
+}
+static int s90_new(unsigned long now){if(!now||s90_idle_bad)return -1;unsigned char b[32];char hex[]="0123456789abcdef";int f=open("/dev/urandom",0);if(f<0)return -1;int n=0;while(n<32){int r=read(f,b+n,32-n);if(r<=0){close(f);return -1;}n+=r;}close(f);int j=-1;for(int i=0;i<S90_COUNT;i++)if(!s90_slots[i].id[0]||s90_slots[i].until<=now){j=i;break;}if(j<0){j=0;for(int i=1;i<S90_COUNT;i++)if(s90_slots[i].until<s90_slots[j].until)j=i;}for(int i=0;i<32;i++){s90_slots[j].id[2*i]=hex[b[i]>>4];s90_slots[j].id[2*i+1]=hex[b[i]&15];}s90_slots[j].id[64]=0;s90_slots[j].until=now+S90_TTL;s90_slots[j].seen=now;return j;}
+static int s90_login(const char *r,unsigned long now){if(!s90_load_idle())return -1;int n;const char *v=s90_header(r,"x-utr-login",&n);if(!now||!s90_flag(r,"x-utr-action"))return -1;if(now<s90_block_until)return -2;if(!v||!s90_presented_ok(v,n)){if(++s90_failures>=5){s90_failures=0;s90_block_until=now+30;}return -1;}s90_failures=0;s90_block_until=0;return s90_new(now);}
 static void s90_append(char **p,const char *s){while(*s)*(*p)++=*s++;**p=0;}
 static const char *s90_cookie_reply(int slot){static char out[512];char *p=out;s90_append(&p,"HTTP/1.1 204 No Content\r\nCache-Control: no-store\r\nSet-Cookie: __Host-utr90=");if(slot>=0)s90_append(&p,s90_slots[slot].id);s90_append(&p,slot>=0?"; Max-Age=28800":"; Max-Age=0");s90_append(&p,"; Path=/; Secure; HttpOnly; SameSite=Strict\r\nConnection: close\r\n\r\n");return out;}
 
