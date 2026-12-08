@@ -1,5 +1,9 @@
 # Launch copy — developer preview / interest check
 
+Historical draft. Not the current install guide or a release announcement. Use [INSTALL.md](../../INSTALL.md).
+
+
+
 ## Suggested title
 UTR Enhanced — local web administration and custom LCD screens for the UniFi Travel Router (stock firmware)
 
@@ -27,5 +31,9 @@ Please read the developer-preview warning first. The current installer upgrades 
 I've been building UTR Enhanced: an unofficial local dashboard and customizable physical LCD for the UniFi Travel Router, without replacing its original firmware. Native VPN, live network stats, display playlists and travel diagnostics. Early developer preview — looking for feedback, not recommending general installation yet.
 
 ## GitHub release description
-### UTR Enhanced 7.9 — Control Preview
+### UTR Enhanced
+
+Historical draft. Not the current install guide or a release announcement. Use [INSTALL.md](../../INSTALL.md).
+
+ 7.9 — Control Preview
 Developer milestone for the standard UTR running BZ.6.6.118. Adds continuous custom LCD operation, router-side playlist storage, a heartbeat watchdog, web password rotation and a local integration test harness. Builds on the refined dashboard and antialiased display renderer. Custom mode returns to stock on reboot. This is an upgrade-only preview; initial hardware and browser checks passed, including renderer crash recovery; WAN security, reboot testing and a fresh-stock installer remain outstanding. See README for compatibility and test instructions. Do not label as stable.

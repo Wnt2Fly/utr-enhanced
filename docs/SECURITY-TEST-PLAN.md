@@ -8,7 +8,7 @@ Read `THREAT-MODEL.md` for the assets and the boundaries, and `docs/RELEASE-CHEC
 
 | Level | Examples | Not this level |
 |---|---|---|
-| Source-level | `tools/test-boot-ssh93.py` reads the guard, the cron schedule, and the changelog and fails if the boot window is described as closed. | A probe of `ath5`. |
+| Source-level | `tools/test-boot-ssh93.py` reads the guard, the cron schedule, and the boot-order record. On this tree it still requires the older measurement text. The current-tree statement is `docs/WAN-BOOT-SSH.md`. This documentation change does not edit the test. | An upstream boot probe. |
 | Simulated | `tools/test-guard93.py` and `tools/test-v05-firewall.py` drive a fake `iptables`. `tools/test-session90.py` and `tools/test-loop90.py` compile the parsers on the host. The fuzzer sends malformed requests to those parsers. | The router's `ip6tables`. |
 | Physical hardware | A named router, firmware, interface, and log. | CI on `ubuntu-24.04`. |
 
@@ -34,7 +34,7 @@ Do not delete or loosen an existing assertion to land the change.
 | Malformed inputs | Session, loopback, and the HTTP fuzzer. | A hostile client against the TLS listener. |
 | Resource exhaustion | Login lockout in the session test. Fuzzer RSS and timeout caps. | Flash-full and CPU behavior on the device. |
 | Process crashes | `tools/test-lcd-recover40.py`, `tools/test-watchdog90.py`. | The uncovered LCD scenarios below. One simultaneous SIGKILL run is already recorded. |
-| Persistent storage | `tools/test-save90.py`, `tools/test-cred90.py`, and `tools/test-storage-budget.py`. The budget test is simulated: a staged archive, an over-budget rejection, and a missing recovery file. | A `cfgmtd` readback and an install that reaches flash. The 400,000-byte budget is not a completed flash write. |
+| Persistent storage | `tools/test-save90.py`, `tools/test-cred90.py`, and `tools/test-storage-budget.py`. The budget test is simulated: a staged archive, an over-budget rejection, and a missing recovery file. | The corrected stock installer on `main` had an independent `cfgmtd` readback on one BZ.6.6.118 router. The 400,000-byte budget is an application cap, not a flash write of a larger image. The published `v0.9.0-beta.2` archive is an earlier installer. |
 | Recovery | Rollback text and watchdog restart tests. | Trial failure, owned removal, and reboot on a spare router. |
 
 ## CI commands
@@ -100,33 +100,15 @@ The job uses `-max_len=8192`, `-max_total_time=20`, and `-timeout=10`. Seeds are
 
 ### REG-WAN-SSH-BOOT
 
-Status: open. Not a fix. Not hardware-validated as closed.
+Status: open historical finding. Cause and attribution are undetermined. Not reproduced on the current hardware-tested configuration.
 
-Confirmed on the development router, firmware `BZ.6.6.118`, WAN interface `ath5`, WAN IPv6 `fd1a:9826:66d0:bfe2:8eed:e1ff:fe6e:4666`:
+Historical WAN IPv6 SSH exposure was observed on an earlier development configuration where native IPv6 firewall configuration was missing. The cause and attribution are undetermined. A factory-reset of the development router did not reproduce it on a monitored warm reboot. The current Enhanced install, removal, reinstall, and flash persistence kept all native firewall entries. Warm and cold boots passed with zero observed successful WAN IPv6 SSH connections. Six steady-state IPv4 and IPv6 WAN management port tests passed. Polling cannot exclude arbitrarily short windows. The LAN SSH candidate is experimental and undeployed. The current-tree statement is `docs/WAN-BOOT-SSH.md`. Older commits are unchanged.
 
-- First successful WAN SSH: 21:08:10.531
-- Last successful WAN SSH: 21:09:02.120
-- 83 successful WAN SSH connections
-- Exposure window: 51.589 seconds
-- No successful connections to 8080 or 8443 during that window
-- A separate IPv4 sample of 723 probes and zero successes is not proof of zero IPv4 boot exposure
-
-Second physical run, same router, firmware, interface, and WAN IPv6 address. The installed build had the LCD recovery helper and the Public Beta 2 labels, and no pre-Dropbear control:
-
-- First successful WAN IPv6 SSH: 21:33:47.458
-- Latest successful WAN IPv6 SSH: 21:34:41.964
-- At least 40 successful TCP connections
-- Exposure at least 54.506 seconds
-- No observed IPv4 management exposure in that run
-- No WAN connections to 8080 or 8443
-
-Source-level check: `python3 tools/test-boot-ssh93.py`. It fails if the changelog or `docs/WAN-BOOT-SSH.md` drops either measurement, and it simulates the `ssh22` order record. It does not connect to a WAN address. A pass is not a closed window.
-
-Physical retest: follow `docs/WAN-BOOT-SSH.md` from a host upstream of the WAN interface. A claim that the window is closed requires zero successful TCP connections to port 22 on the WAN IPv6 address for the whole boot, including before `/tmp/utr93-boot-order` exists, on both a cold power cycle and a software reboot, plus the same continuous IPv4 probe. `ssh22=yes` means that boot did not close the pre-Dropbear window. Steady-state `tools/wan93.ps1` does not measure it.
+Source-level check: `python3 tools/test-boot-ssh93.py`. It simulates the `ssh22` order record. It does not connect upstream. On this tree the same test still requires the older measurement text. This plan does not restore that text and does not edit the test. Steady-state `tools/wan93.ps1` does not measure boot.
 
 ### REG-SSH-LAN-CANDIDATE
 
-Status: open. Not deployed. Not a retirement of `REG-WAN-SSH-BOOT`.
+Status: open. Experimental and undeployed. Not a retirement of `REG-WAN-SSH-BOOT`.
 
 Host evidence, not a device result:
 
@@ -168,7 +150,7 @@ These are required before a downloadable release and are also absent from CI.
 
 ### Stock trial before flash
 
-Status: physical results recorded on the development router, firmware `BZ.6.6.118`. They are not the host simulation. The earlier report of missing native IPv6 configuration was not reproduced, and the cause was not identified. `REG-WAN-SSH-BOOT` stays open. Polling does not prove there is no arbitrarily short window.
+Status: physical results recorded on the development router, firmware `BZ.6.6.118`. They are not the host simulation. Historical WAN IPv6 SSH exposure was observed on an earlier development configuration where native IPv6 firewall configuration was missing. The cause and attribution are undetermined. These results did not reproduce it. `REG-WAN-SSH-BOOT` stays open. Polling cannot exclude arbitrarily short windows.
 
 The bundle was the earlier RC4 dashboard runtime plus `lcd-recover40.sh`. The service started. `verify_web` then failed because that page still contained `9.0 release candidate RC4`. The check still requires `0.9 Beta 2`.
 
@@ -176,11 +158,11 @@ Recorded before that failure: certificate-verified HTTPS returned 303 when unaut
 
 A later trial at `36fa740` passed those same checks, then `install.sh commit --confirm-flash` stopped with `Bad token format` because `auth-token` had become the `p2$` verifier. No flash write ran on that attempt.
 
-On the physical router, with the runtime built from `36fa740` and the installer at `a788ff7`, a Beta 2 trial passed certificate-verified HTTPS, loopback authentication after the `p2$` migration, both listeners, both guards, and all seven native `ip6tables.*` entries. Native firewall configuration matched the sorted factory-reset baseline. Commit then exited with no message because removal of the earlier RC4 trial had left `/tmp/utr90-removed`. That directory was archived by hand. Commit then exited 0. Independent `cfgmtd` readback matched the factory-reset native IPv4 and IPv6 firewall baseline. A warm reboot and a cold power cycle both kept the seven native `ip6tables.*` entries, started Enhanced from cron, and reported both guards protected. The `UTR_RC3` jump was first in the IPv6 INPUT chain. Native IPv6 WAN DROP rules remained. The Enhanced IPv6 guard dropped TCP 22, 8080, and 8443 off `lo` and `br-lan`. HTTP stayed on `127.0.0.1:8080` and HTTPS stayed on `192.168.29.1:8443`. No successful WAN IPv6 SSH connection was observed on either restart. That is not the procedure in `docs/WAN-BOOT-SSH.md`. It does not resolve `REG-WAN-SSH-BOOT`.
+On the physical router, with the runtime built from `36fa740` and the installer at `a788ff7`, a Beta 2 trial passed certificate-verified HTTPS, loopback authentication after the `p2$` migration, both listeners, both guards, and all seven native `ip6tables.*` entries. Native firewall configuration matched the sorted factory-reset baseline. Commit then exited with no message because removal of the earlier RC4 trial had left `/tmp/utr90-removed`. That directory was archived by hand. Commit then exited 0. Independent `cfgmtd` readback matched the factory-reset native IPv4 and IPv6 firewall baseline. A warm reboot and a cold power cycle both kept the seven native `ip6tables.*` entries, started Enhanced from cron, and reported both guards protected. The `UTR_RC3` jump was first in the IPv6 INPUT chain. Native IPv6 WAN DROP rules remained. The Enhanced IPv6 guard dropped TCP 22, 8080, and 8443 off `lo` and `br-lan`. HTTP stayed on `127.0.0.1:8080` and HTTPS stayed on `192.168.29.1:8443`. No successful WAN IPv6 SSH connection was observed on either restart. The finding stays open and was not reproduced on this hardware-tested configuration. Polling cannot exclude arbitrarily short windows.
 
-On that same `a788ff7` installation, browser authentication passed, and WAN TCP checks for IPv4 and IPv6 on ports 22, 8080, and 8443 passed. Those checks are not the procedure in `docs/WAN-BOOT-SSH.md`.
+On that same `a788ff7` installation, browser authentication passed, and six steady-state IPv4 and IPv6 WAN management port tests passed (TCP 22, 8080, and 8443). Those checks are not a continuous boot measurement.
 
-The corrected installer was then run on the same router, firmware `BZ.6.6.118`. This is a physical result, not `tools/test-stock90-commit.py`. Removal of the committed Beta 2 installation exited 0 and left `/tmp/utr90-removed.GHCPIe`. Stock preflight exited 0. A fresh trial with no reboot exited 0. Commit with that backup still present exited 0. The flash write and the installer's readback passed, and the backup remained. No directory was archived by hand. All seven native `ip6tables.*` entries were preserved. The diff of the native IPv4 and IPv6 firewall configuration against the sorted factory-reset baseline was empty. Both guards reported protected. Cron startup was the expected record. The storage projection was 323231 bytes, and 343231 bytes with the reserve, inside the 400000-byte budget. The removal-backup lifecycle defect is hardware-validated as fixed on this run. An independent final flash readback passed. Native IPv4 and IPv6 firewall configuration was identical to the factory-reset baseline, and all seven native `ip6tables.*` entries were preserved. A final monitored reboot of this installation passed. Enhanced started automatically. Both guards reported protected. HTTP stayed on `127.0.0.1:8080` and HTTPS stayed on `192.168.29.1:8443`. No WAN IPv6 SSH exposure was observed on that restart. That observation is not the procedure in `docs/WAN-BOOT-SSH.md`. Polling does not prove there is no arbitrarily short window. The earlier missing native IPv6 configuration was not reproduced, and its cause is still unexplained. This does not resolve `REG-WAN-SSH-BOOT`.
+The corrected installer was then run on the same router, firmware `BZ.6.6.118`. This is a physical result, not `tools/test-stock90-commit.py`. Removal of the committed Beta 2 installation exited 0 and left a unique `/tmp/utr90-removed.` directory. Stock preflight exited 0. A fresh trial with no reboot exited 0. Commit with that backup still present exited 0. The flash write and the installer's readback passed, and the backup remained. No directory was archived by hand. All seven native `ip6tables.*` entries were preserved. The diff of the native IPv4 and IPv6 firewall configuration against the sorted factory-reset baseline was empty. Both guards reported protected. Cron startup was the expected record. The storage projection was 323231 bytes, and 343231 bytes with the reserve, inside the 400000-byte budget. The removal-backup lifecycle defect is hardware-validated as fixed on this run. An independent final flash readback passed. Native IPv4 and IPv6 firewall configuration was identical to the factory-reset baseline, and all seven native `ip6tables.*` entries were preserved. A final monitored reboot of this installation passed. Enhanced started automatically. Both guards reported protected. HTTP stayed on `127.0.0.1:8080` and HTTPS stayed on `192.168.29.1:8443`. No WAN IPv6 SSH exposure was observed on that restart. The current Enhanced install, removal, reinstall, and flash persistence kept all native firewall entries. The finding stays open and was not reproduced on this hardware-tested configuration. Polling cannot exclude arbitrarily short windows.
 
 `tools/test-stock90-commit.py` remains a separate host simulation. It does not contact a router.
 

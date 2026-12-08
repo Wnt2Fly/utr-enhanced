@@ -52,7 +52,7 @@ There is one administrative uid: root. The gateway binary is linked `-nostdlib -
 
 ### Credential exposure
 
-Verifiers and the loopback secret are written mode `0600` through a temporary file. The uplink passphrase is kept off the connect script's command line and is still placed in the argument list of the stock wireless tool. Backups under `~/utr-private-backups/` and `releases/.../original` contain secrets and stay off the git remote. Login and dashboard CSP in `web/patch-gateway90.py` still allow `script-src 'unsafe-inline'`.
+Verifiers and the loopback secret are written mode `0600` through a temporary file. The uplink passphrase is kept off the connect script's command line and is still placed in the argument list of the stock wireless tool. Backups under `~/utr-private-backups/` and `releases/.../original` contain secrets and stay off the git remote. The login CSP in `web/patch-gateway90.py` still allows `script-src 'unsafe-inline'`.
 
 ### IPv4 and IPv6
 
@@ -72,7 +72,7 @@ Header parsers reject a missing CRLF, a duplicate selected header, a short or no
 
 ### Resource exhaustion
 
-Login lockout and the fixed PBKDF2 cost bound authentication work. Flash save keeps a 20,000-byte reserve inside a 350,000-byte budget. The CI fuzzer caps inputs at 8192 bytes and limits one input to 10 seconds. That is a host limit, not a device quota.
+Login lockout and the fixed PBKDF2 cost bound authentication work. Flash save keeps a 20,000-byte reserve inside the 400,000-byte budget in `tools/storage-budget.sh`. Older upgrade scripts keep the ceilings they shipped with. The CI fuzzer caps inputs at 8192 bytes and limits one input to 10 seconds. That is a host limit, not a device quota.
 
 ### Process crashes
 
@@ -86,36 +86,15 @@ Auth files, the loopback secret, and `utr.key` are checked for mode `0600` on th
 
 Keep a LAN path and physical access. The installer-printed `rollback.sh` is not a factory restore. Do not restore another router's backup. Official firmware updates should be done with the native LCD restored. If a trial fails, do not save or reboot until the owned-removal path is understood.
 
+## Open finding
+
+### REG-WAN-SSH-BOOT
+
+`REG-WAN-SSH-BOOT` is an open historical finding. Historical WAN IPv6 SSH exposure was observed on an earlier development configuration where native IPv6 firewall configuration was missing. The cause and attribution are undetermined. A factory-reset of the development router did not reproduce it on a monitored warm reboot. The current Enhanced install, removal, reinstall, and flash persistence kept all native firewall entries. Warm and cold boots passed with zero observed successful WAN IPv6 SSH connections. Six steady-state IPv4 and IPv6 WAN management port tests passed. Polling cannot exclude arbitrarily short windows. The finding was not reproduced on the current hardware-tested configuration. The LAN SSH candidate is experimental and undeployed. The current-tree statement is `docs/WAN-BOOT-SSH.md`. Older commits are unchanged.
+
+This tree does not install `rc.prestart` or `rc.poststart`, and it does not write `sshd.*`. Those are startup facts. They are not a cause for the historical observation.
+
 ## Confirmed defects
-
-### WAN IPv6 SSH during boot
-
-Status: open. This is not a fix, and it is not hardware-validated as a fix.
-
-On `BZ.6.6.118`, WAN interface `ath5`, WAN IPv6 `fd1a:9826:66d0:bfe2:8eed:e1ff:fe6e:4666`:
-
-| Observation | Value |
-|---|---|
-| First successful WAN SSH | 21:08:10.531 |
-| Last successful WAN SSH | 21:09:02.120 |
-| Successful WAN SSH connections | 83 |
-| Exposure window | 51.589 seconds |
-| Successful connections to 8080 or 8443 | none |
-
-An earlier sampled IPv4 reboot monitor recorded 723 probes and zero successful connections. That sample is not proof of zero IPv4 boot exposure. Commit `9dc571f` records the limitation. The procedure for any future claim is `docs/WAN-BOOT-SSH.md`.
-
-A second dual-stack reboot failed the same way. The installed build included the LCD recovery helper and the Public Beta 2 labels. It had no pre-Dropbear control. `9dc571f` only adds a marker inside the minute-cron loop, and that marker was not assumed to be deployed. No supported `sshd.*` listen address, `rc.prestart`, or `rc.poststart` hook is present for this firmware. The disclosure to Ubiquiti is warranted and was not sent.
-
-| Observation | Value |
-|---|---|
-| First successful WAN IPv6 SSH | 21:33:47.458 |
-| Latest successful WAN IPv6 SSH | 21:34:41.964 |
-| Successful WAN IPv6 SSH connections | at least 40 |
-| Exposure | at least 54.506 seconds |
-| Observed IPv4 management exposure | none in this run |
-| WAN connections to 8080 or 8443 | none |
-
-Status remains open. A post-boot firewall check is not a resolution.
 
 ### Simultaneous LCD renderer and guard termination
 
@@ -123,20 +102,20 @@ Status: one hardware run of the simultaneous SIGKILL path. Not a full regression
 
 On the development router, `SIGKILL` of `utr40-render` alone let `lcm-display` and `ulcmd` resume. `SIGKILL` of `utr40-render` and `utr40-guard` together left both native processes in state `T` through 15 checks over 30 seconds. Commit `e87e1c9` adds `web/lcd-recover40.sh` and `tools/test-lcd-recover40.py`. Those host tests pass in CI.
 
-Commit `27e4b45` records one later 40-second test on `BZ.6.6.118`. Both custom processes were SIGKILLed. The watchdog restored `lcm-display` and `ulcmd` within four seconds. Continuous rendering restarted within ten seconds with new renderer and guard pids and stayed active for the rest of that test. The changelog calls the previously confirmed defect resolved in that tested scenario. No renderer-only kill, other signal, reboot, or repeated suite was run. That result does not close the WAN IPv6 SSH window.
+Commit `27e4b45` records one later 40-second test on `BZ.6.6.118`. Both custom processes were SIGKILLed. The watchdog restored `lcm-display` and `ulcmd` within four seconds. Continuous rendering restarted within ten seconds with new renderer and guard pids and stayed active for the rest of that test. The changelog calls the previously confirmed defect resolved in that tested scenario. No renderer-only kill, other signal, reboot, or repeated suite was run. That result does not close `REG-WAN-SSH-BOOT`.
 
 ## Unresolved limitations
 
 - No security audit has been completed. WAN isolation is not guaranteed.
-- The boot SSH window above remains open. There is no pre-Dropbear hook in this tree. No listener-level mitigation was found. A private disclosure to Ubiquiti is warranted and was not sent.
+- `REG-WAN-SSH-BOOT` is an open historical finding. Cause and attribution are undetermined. It was not reproduced on the current hardware-tested configuration. Polling cannot exclude arbitrarily short windows. The LAN SSH candidate is experimental and undeployed. See `docs/WAN-BOOT-SSH.md`.
 - LCD simultaneous-crash recovery has one 40-second hardware run on `BZ.6.6.118`. Renderer-only kill, other signals, reboot, and a repeated suite were not run.
-- Fresh stock trial, commit, and removal are not hardware-validated. Portable upgrade and repair are not implemented.
+- The corrected stock installer on `main` had one BZ.6.6.118 lifecycle (removal, trial, commit, flash readback, monitored reboot). The published `v0.9.0-beta.2` archive is an earlier installer and was not that run. Portable upgrade and repair are not implemented.
 - GitHub private vulnerability reporting still has to be enabled by the maintainer before a public launch.
 - The history screen `tools/audit-beta.py` is a human review. CI does not clear images, deleted blobs, or unreachable objects.
 - Third-party redistribution, including the static glibc question, stays in `docs/REDISTRIBUTION-REVIEW.md`.
 - Modified-library relinking of the published runtime is unverified.
 - The ARM gateway is built without a stack protector. Host ASan does not run it.
-- Login CSP allows inline scripts.
+- The login page CSP in `web/patch-gateway90.py` allows inline scripts. That file does not add a second dashboard CSP header.
 - The wireless helper still passes the uplink passphrase to the stock tool.
 - Rebuilding `authorized_keys` keeps a runtime key that was removed from the persistent list.
 - IPv6 route verification on the development router is outstanding.

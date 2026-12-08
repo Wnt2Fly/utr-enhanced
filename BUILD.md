@@ -1,0 +1,155 @@
+# Build UTR Enhanced yourself
+
+This page is how to compile the ARM programs from source and how to install a runtime directory you built, without using the precompiled binaries in the published `utr-enhanced-beta2.tar.gz`.
+
+The published tag `v0.9.0-beta.2` is commit `1de943a`. Its release notes say both application executables were cross-compiled with `arm-linux-gnueabihf-gcc` 13.3.0 and `libc6-dev-armhf-cross` 2.39-0ubuntu8cross1, then reproduced from `utr-enhanced-beta2-source.tar.gz`. `utr-enhanced-beta2-third-party-source.tar.gz` is the glibc and GCC source named in `RELINK.md` inside the published runtime archive. That file is not in the git tag. Modified-library relinking was not exercised. This guide does not repeat that reproduction, and it does not claim a new byte-for-byte match.
+
+Installing the precompiled release is [INSTALL.md](INSTALL.md). Do not mix that archive's `install.sh` with a runtime built from a later git tree.
+
+## Dependencies
+
+Host tools used by `web/build-host.sh`:
+
+| Tool | Role |
+|---|---|
+| `arm-linux-gnueabihf-gcc` | Cross-compiler. The script's message says to install the Debian/Ubuntu package `gcc-arm-linux-gnueabihf`. |
+| `python3` | Extracts the compile section and replays installer slices. |
+| `gzip` | Checks `utr-web.gz`. |
+
+On Debian or Ubuntu:
+
+```bash
+sudo apt-get update
+sudo apt-get install -y gcc-arm-linux-gnueabihf python3 gzip
+```
+
+The optional `zopfli` Python module is used by `web/utr-v90-install.sh` when it imports. `web/build-host.sh` replays that compile section. If the module is absent, the script still gzip-compresses the backend. This page does not require Zopfli.
+
+`CC` overrides the compiler name. The default is `arm-linux-gnueabihf-gcc`.
+
+The gateway link line in `web/utr-v90-install.sh` includes `-fno-stack-protector`, `-nostdlib`, and `-Wl,--dynamic-linker=/lib/ld-musl-arm.so.1`. The backend line includes `-static -Os -mcpu=cortex-a7`. Those flags are in the installer. Building them does not add stack protection.
+
+## Compile from this repository
+
+From the repository root:
+
+```bash
+./web/build-host.sh
+```
+
+The script stops before any SSH or router copy. On success it prints the compiler version line and:
+
+```text
+Built build/host/utr-web
+Built build/host/utr-web.gz
+Built build/host/utr-gateway-lan
+```
+
+It also writes the replayed shell scripts into `build/host/`: `status.sh`, `action.sh`, `health09.sh`, `service.sh`, `apply.sh`, `connect20.sh`, `scan20.sh`, `scan11.sh`, `recovery11.sh`, `display30.sh`, `tools30.sh`, and `settings`.
+
+`web/build-host.sh` does not copy `web/lcd-recover40.sh` into `build/host/`. The stock installer on this git tree refuses a bundle that lacks `v05/lcd-recover40.sh`. The tracked file is `web/lcd-recover40.sh`.
+
+`web/gateway.c` includes `auth.h`, and `auth.h` is gitignored. The host build rewrites the gateway so it reads `/etc/persistent/utr-enhanced/v05/auth-token` at runtime. You do not create `auth.h` for this script.
+
+## Published source archive
+
+The release file `utr-enhanced-beta2-source.tar.gz` contains generated C and headers plus `build.sh`. It is not a copy of this repository. `RELINK.md` in the runtime archive says to extract it and run `bash build.sh` with the matching ARM compiler. `build.sh` produces `utr-web`, `utr-web.gz`, `utr-gateway-lan`, and `gateway-stub.so`. It does not produce the shell scripts, `service.sh`, or `lcd-recover40.sh`.
+
+Checksum from the published `SHA256SUMS`:
+
+```text
+947d940af1de2ee4dd4832a1491b1af5a7bd2a10bea90e07ad1616e9d9fa59a3  utr-enhanced-beta2-source.tar.gz
+```
+
+```bash
+grep '  utr-enhanced-beta2-source.tar.gz$' SHA256SUMS | sha256sum -c -
+tar -xzf utr-enhanced-beta2-source.tar.gz
+bash build.sh
+```
+
+Run that in the extracted source directory. Those three programs are not a directory `install.sh` can trial. The trial also needs the shell runtime and a manifest.
+
+The third-party source archive is the compiler and libc source named for relinking. Its checksum in the same `SHA256SUMS` is `72a889cf65d03aae209cf4dff52984f70a8fbdd53b52d403d09023ae59c9d9ea`.
+
+The third-party archive was not extracted for this documentation. Relinking steps stay in `RELINK.md` inside the published runtime archive. They were not run here.
+
+## Manifest
+
+`tools/runtime-manifest.py` prints SHA-256 lines for `service.sh` and every file in `v05/`. `tools/stock90.sh` runs it from a staged copy and compares the output with `SHA256SUMS` in the runtime directory. A mismatch stops the trial with `Manifest mismatch`.
+
+The published runtime manifest lists `service.sh` and the `v05` scripts and binaries that were in that archive. It does not list `lcd-recover40.sh`, because that file is not in the published archive. A bundle for **this git tree's** installer must include `lcd-recover40.sh`, so its manifest will not match the published `runtime/SHA256SUMS`. Generate a new manifest. Do not copy the published one over a different tree.
+
+## Runtime directory for the git-tree installer
+
+`install.sh` on this git tree expects a directory shaped like this:
+
+```text
+RUNTIME/service.sh
+RUNTIME/SHA256SUMS
+RUNTIME/v05/utr-web.gz
+RUNTIME/v05/utr-gateway-lan
+RUNTIME/v05/lcd-recover40.sh
+RUNTIME/v05/status.sh
+RUNTIME/v05/action.sh
+RUNTIME/v05/apply.sh
+RUNTIME/v05/health09.sh
+RUNTIME/v05/scan11.sh
+RUNTIME/v05/recovery11.sh
+RUNTIME/v05/connect20.sh
+RUNTIME/v05/scan20.sh
+RUNTIME/v05/display30.sh
+RUNTIME/v05/tools30.sh
+```
+
+Assemble that directory from `build/host/` and `web/lcd-recover40.sh`. Do not copy `settings` into the bundle. The trial reads radio and offload state from the router and writes its own `settings` file. Do not copy a certificate, `auth-token`, or `auth-secret` into the bundle. The trial generates those.
+
+**Host**, from the repository root, after `./web/build-host.sh`:
+
+```bash
+REPO=$(pwd)
+rm -rf "$HOME/utr-built-runtime"
+mkdir -p "$HOME/utr-built-runtime/v05"
+cp build/host/service.sh "$HOME/utr-built-runtime/service.sh"
+for f in utr-web.gz utr-gateway-lan status.sh action.sh apply.sh health09.sh scan11.sh recovery11.sh connect20.sh scan20.sh display30.sh tools30.sh; do
+  cp "build/host/$f" "$HOME/utr-built-runtime/v05/$f"
+done
+cp web/lcd-recover40.sh "$HOME/utr-built-runtime/v05/lcd-recover40.sh"
+(
+  cd "$HOME/utr-built-runtime"
+  python3 "$REPO/tools/runtime-manifest.py" > SHA256SUMS
+  sha256sum -c SHA256SUMS
+)
+```
+
+`runtime-manifest.py` hashes `service.sh` and the files in `v05/`. Every line of `sha256sum -c` should say `OK`.
+
+`tools/release90.sh` is a different export. It copies an already installed tree off a development router over SSH. It is not how you package a host build, and it refuses to overwrite its output directory. Details are in [docs/PACKAGING.md](docs/PACKAGING.md).
+
+## Install the directory you built
+
+Use `install.sh` from the **same git checkout** that produced the bundle. SSH setup, the alias `utr`, and uid `0` are in [INSTALL.md](INSTALL.md). Do not point this installer at the extracted published archive.
+
+The commands are the same four the published guide uses:
+
+```bash
+./install.sh check
+./install.sh trial "$HOME/utr-built-runtime" --confirm-stock
+./install.sh commit --confirm-flash
+./install.sh remove --confirm-remove
+```
+
+Success lines from `tools/stock90.sh` on this git tree differ from the published archive:
+
+| Step | Line this git tree prints |
+|---|---|
+| Check | `PASS stock preflight` |
+| Web check inside trial or commit | `PASS certificate-verified HTTPS, loopback dashboard, and listener bindings` |
+| Trial | `Trial running; password and private backup:` and the backup path |
+| Commit | `PASS flash readback. Reboot validation still required.` |
+| Removal | `PASS listeners removed. Native configuration changes explicitly made during usage are not reverted. Reboot to reset runtime driver settings.` |
+
+The password file is still `admin-password` in that backup directory. Certificate checks in [INSTALL.md](INSTALL.md) use the same `utr.crt` and the same `303` response. Commit on this tree does not print `Bad token format` for a `p2$` verifier. It checks loopback `auth-secret` on the router.
+
+The storage line on this tree is `Storage projection:` and the budget in `tools/storage-budget.sh` is `400000` bytes plus a `20000` byte reserve in the comparison. A failure prints `Storage budget check failed before flash was written` or `PRE-DEPLOYMENT ABORT`.
+
+This host build was not installed on a router from this documentation change. The physical lifecycle recorded for the corrected installer is summarized in [INSTALL.md](INSTALL.md) and [CHANGELOG.md](CHANGELOG.md). It is one BZ.6.6.118 run. It is not a result for an untested compiler, macOS, or a different firmware.

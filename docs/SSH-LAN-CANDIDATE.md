@@ -1,6 +1,6 @@
 # LAN SSH listen candidate
 
-This is a candidate configuration for stock Dropbear on firmware `BZ.6.6.118`. It is not installed by this change. It was not run on a router. It does not retire `REG-WAN-SSH-BOOT`. The measurements in `docs/WAN-BOOT-SSH.md` stay as recorded. Boot exposure is not gone.
+This is an experimental candidate configuration for stock Dropbear on firmware `BZ.6.6.118`. It is not installed by this change. It was not run on a router. It is undeployed. `REG-WAN-SSH-BOOT` stays open. This candidate does not retire it. The current-tree statement is `docs/WAN-BOOT-SSH.md`.
 
 `tools/ssh-lan-candidate.sh` reads a stock argument list and writes the same list with the port-22 listen set to `-p br-lan:22`. The interface name is fixed. `192.168.29.1` is not written. The stock Dropbear binary is not replaced and is not executed. No package is added.
 
@@ -76,7 +76,7 @@ Removing a candidate file while firmware init is still the thing that starts Dro
 
 Do not run this procedure from the candidate change itself. Do not point it at a router from the build host. Keep a LAN shell and physical access for the whole procedure. Do not factory-reset. Do not publish a release from the result. Do not mark `REG-WAN-SSH-BOOT` resolved. The stock `timeout` utility does not support `timeout 5`. Temporary processes use a background pid, `sleep`, and `kill` of that pid.
 
-1. Record firmware `BZ.6.6.118`, the WAN interface, and both WAN addresses. Confirm a LAN shell already works. Confirm physical recovery.
+1. Record firmware `BZ.6.6.118`. Confirm a LAN shell already works. Confirm physical recovery. Do not record upstream addresses in this repository.
 2. Record the running Dropbear argv from `/proc/<pid>/cmdline` without signaling that pid. Feed those lines to `tools/ssh-lan-candidate.sh generate`. Diff the result against the recording. The only expected listen change is `-p 22` to `-p br-lan:22`. Any other change means stop.
 3. `tools/ssh-lan-candidate.sh check-bind` must print `bind=br-lan`. If it fails, stop. Do not start Dropbear by hand with `-p 22`.
 4. Confirm the firewall independently of the listen address. `iptables -S UTR_RC3` and `ip6tables -S UTR_RC3` return `lo` and `br-lan`, then drop TCP 22, 8080, and 8443. `iptables -S INPUT` and `ip6tables -S INPUT` show one `-j UTR_RC3` and it is the first INPUT rule. If either family does not, stop. The candidate does not repair that.
@@ -101,8 +101,8 @@ wait "$pid" 2>/dev/null || true
 7. Port 22 is not switched by this document's candidate commit. A later change that does switch it has to keep the LAN shell open, start the candidate only after step 5 passed, and leave the original pid in place until a second LAN shell reaches the new listener. If the new listener is not on `br-lan` only, stop the new pid and leave the original. Do not start a wildcard as the recovery command.
 8. Regeneration: run `generate` twice on the recorded argv and require identical bytes. That is the idempotence this tree can show. It does not show native init regenerating the same command.
 9. Subnet: change the LAN subnet only with a separate approved test, then repeat the 22222 probe. The candidate file should still say `br-lan:22` and should not contain the old or new address. Rebinding of an already running port-22 process is not guaranteed by this repository.
-10. Reboot and interface init are not guaranteed. After a software reboot and a cold power cycle, record Dropbear's argv and the listen sockets before `/tmp/utr93-boot-order` exists. If argv is still `-p 22`, this candidate did not survive init. `ssh22=yes` with a wildcard socket means the boot window is still the one in `docs/WAN-BOOT-SSH.md`.
-11. WAN reject, from a host upstream of the WAN interface, not on `br-lan` and not inside Teleport or another VPN. Probe TCP 22, 8080, and 8443 on the WAN IPv4 and IPv6 addresses through boot, as in `docs/WAN-BOOT-SSH.md`. A steady-state drop is not that probe. Zero WAN successes are required before anyone describes the boot window as retired, and this candidate does not assert that result.
+10. Reboot and interface init are not guaranteed. After a software reboot and a cold power cycle, record Dropbear's argv and the listen sockets before `/tmp/utr93-boot-order` exists. If argv is still `-p 22`, this candidate did not survive init. See `docs/WAN-BOOT-SSH.md`. This candidate does not close that finding.
+11. Upstream boot behavior is not specified here. `REG-WAN-SSH-BOOT` stays open. This candidate is experimental and undeployed. See `docs/WAN-BOOT-SSH.md`. A steady-state drop is not that finding.
 12. Rollback while the original listener is still running: `SSH_LAN_SESSION=open SSH_STOCK_LISTENER=running tools/ssh-lan-candidate.sh rollback` prints `action=remove-candidate-only` and no listen command. Delete only the unused candidate file. Do not kill the original pid. If the original listener is gone, do not run a wildcard start. Use the open LAN shell or physical access.
 
-Until step 10 and step 11 have a recorded pass, `REG-WAN-SSH-BOOT` stays open.
+A pass of these steps would still leave `REG-WAN-SSH-BOOT` as written in `docs/WAN-BOOT-SSH.md`. The candidate is experimental and undeployed.

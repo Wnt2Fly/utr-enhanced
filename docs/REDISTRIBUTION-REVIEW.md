@@ -4,7 +4,7 @@ MIT applies only to original UTR Enhanced code and documentation to which the pr
 
 | Component | Role | License / release obligation |
 |---|---|---|
-| DejaVu Sans | Embedded rasterized LCD glyph coverage | Bitstream Vera terms and public-domain DejaVu changes; [included notice](licenses/DejaVu-copyright.txt). Confirm exact source font and attribution before distribution. |
+| DejaVu Sans | Embedded rasterized LCD glyph coverage | Bitstream Vera terms and public-domain DejaVu changes; [included notice](../licenses/DejaVu-copyright.txt). Confirm exact source font and attribution before distribution. |
 | GNU C Library | Statically linked ARM backend | LGPL and other component terms; exact toolchain version, corresponding source, notices and relinkable objects or another compliant distribution method must be established before shipping binaries. |
 | GCC runtime | Potential compiler support objects | GCC Runtime Library Exception may apply; inspect actual linked objects and versions. |
 | musl and OpenSSL | Existing native router runtime libraries | No native library binaries intentionally bundled. Verify gateway linkage and applicable notices; use firmware-installed libraries only. |

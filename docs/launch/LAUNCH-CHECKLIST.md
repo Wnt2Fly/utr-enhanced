@@ -1,5 +1,9 @@
 # Publication plan
 
+Historical draft. Not the current install guide. Use [INSTALL.md](../../INSTALL.md) and [RELEASE-CHECKLIST.md](../RELEASE-CHECKLIST.md).
+
+
+
 1. First post an interest check, not an installation invitation. Primary destinations: Ubiquiti UniFi Community (https://community.ui.com/), then r/Ubiquiti (https://www.reddit.com/r/Ubiquiti/). Check current category/rules and ask moderators if necessary. Use one genuine project post per venue, disclose authorship, avoid link-only posts and do not post in firmware release threads.
 2. After acceptance: publish a reviewed GitHub repository and mark 7.9 as a prerelease, not Latest stable. Suggested topics: unifi, ubiquiti, travel-router, embedded-linux, framebuffer, router-management. Repository description: Unofficial local dashboard and custom LCD renderer for the UniFi Travel Router on stock firmware.
 3. Secondary audience: r/homelab (https://www.reddit.com/r/homelab/) after checking project/self-promotion rules; OpenWrt forum (https://forum.openwrt.org/) only where directly relevant to hardware/framebuffer research, clearly distinguish this from OpenWrt. Show HN (https://news.ycombinator.com/showhn.html) only after others can meaningfully try the project, with a public source link.
