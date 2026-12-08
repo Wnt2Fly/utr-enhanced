@@ -123,13 +123,21 @@ def digest(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
+def quoted_define(header, name):
+    key = '#define ' + name + ' "'
+    start = header.index(key) + len(key)
+    return header[start:header.index('"', start)]
+
+
 def compile_session(directory):
     header = SESSION.read_text()
     if header.count('#define S90_ROUNDS 100000') != 1:
         raise AssertionError('session rounds constant changed')
+    # Retarget the header's own token and secret paths. The Basic lines below
+    # send the password fixture, not the stored verifier.
     copy = header.replace('#define S90_ROUNDS 100000', '#define S90_ROUNDS 1000', 1)
-    copy = copy.replace('/etc/persistent/utr-enhanced/v05/auth-token', str(directory / 'token'))
-    copy = copy.replace('/etc/persistent/utr-enhanced/v05/auth-secret', str(directory / 'secret'))
+    copy = copy.replace(quoted_define(header, 'S90_TOKEN'), str(directory / 'token'), 1)
+    copy = copy.replace(quoted_define(header, 'S90_SECRET'), str(directory / 'secret'), 1)
     source = directory / 'lockout.c'
     source.write_text(
         '#include <unistd.h>\n#include <fcntl.h>\n#include <string.h>\n'
@@ -282,6 +290,15 @@ class Tests(unittest.TestCase):
         self.assertIn('wd_killall utr-web utr-gateway-lan 2>/dev/null || true', watchdog)
         self.assertIn('restart) wd_restart;;', watchdog)
         self.assertIn('sleep 5', service)
+        shipped = (ROOT / 'src/shipped/gateway.c').read_text()
+        runtime = (ROOT / 'src/runtime/service.sh').read_text()
+        self.assertIn('static void on_alarm(int n){(void)n;}', shipped)
+        self.assertIn('alarm(25);', shipped)
+        self.assertIn('alarm(0);', shipped)
+        self.assertIn('struct timeout tv={5,0};', shipped)
+        self.assertIn('if(listen(server,8)<0) exit(9);', shipped)
+        self.assertIn('if ! pidof utr-gateway-lan >/dev/null; then "$B/utr-gateway-lan"', runtime)
+        self.assertIn('else killall utr-gateway-lan 2>/dev/null; fi', runtime)
 
     def test_global_lockout_blocks_a_new_login(self):
         before = digest(SESSION)
