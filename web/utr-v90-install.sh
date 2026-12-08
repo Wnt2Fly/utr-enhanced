@@ -1205,6 +1205,7 @@ python3 "$ROOT/patch-connect20.py" connect20.sh
 python3 "$ROOT/patch-watchdog90.py" service.sh
 python3 "$ROOT/patch-v05-firewall.py" service.sh
 python3 "$ROOT/patch-lcd40.py" service.sh
+python3 "$ROOT/patch-avail-beat.py" service.sh
 cp "$ROOT/lcd-recover40.sh" lcd-recover40.sh
 sh -n service.sh
 sh -n apply.sh

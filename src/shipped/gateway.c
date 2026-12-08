@@ -13,6 +13,8 @@ extern unsigned int inet_addr(const char *);
 extern int setsockopt(int,int,int,const void *,unsigned int);
 extern int read(int,void *,unsigned int);
 extern int write(int,const void *,unsigned int);
+extern int open(const char *,int,...);
+extern int unlink(const char *);
 extern unsigned int strlen(const char *);
 extern int strncmp(const char *,const char *,unsigned int);
 extern char *strstr(const char *,const char *);
@@ -301,6 +303,30 @@ static void dashboard(void *ssl,const char *path,int post) {
 /* SIGALRM must not terminate the process. alarm() is only a per-request deadline. */
 static void on_alarm(int n){(void)n;}
 
+/* UTR_BEAT_FN_BEGIN */
+/* Record that the accept loop is running. The service loop kills a live
+   gateway only after this value has changed and then stayed still. A missing
+   file is not a stall. 133313 is O_WRONLY|O_CREAT|O_EXCL|O_NOFOLLOW|O_NONBLOCK
+   and 384 is mode 0600. A symlink or fifo is not followed and does not block. */
+static void beat(void) {
+    char raw[32];
+    int n=-1;
+    int f=open("/proc/uptime",0);
+    if(f>=0){n=read(f,raw,sizeof raw);close(f);}
+    int k=0;
+    if(n>0){while(k<n && raw[k]>='0' && raw[k]<='9')k++;}
+    if(k<1 || k>=(int)sizeof raw){unlink("/tmp/utr-gateway-lan.beat");return;}
+    raw[k++]='\n';
+    unlink("/tmp/utr-gateway-lan.beat");
+    int w=open("/tmp/utr-gateway-lan.beat",133313,384);
+    if(w<0){unlink("/tmp/utr-gateway-lan.beat");return;}
+    int off=0,ok=1;
+    while(off<k){int m=write(w,raw+off,(unsigned)(k-off));if(m<=0){ok=0;break;}off+=m;}
+    if(close(w)!=0)ok=0;
+    if(!ok)unlink("/tmp/utr-gateway-lan.beat");
+}
+/* UTR_BEAT_FN_END */
+
 void _start(void) {
     signal(13,(void *)1);
     const char prefix[]="Authorization: Basic ";
@@ -371,11 +397,15 @@ void _start(void) {
 
     if(bind(server,&a,sizeof(a))<0) exit(8);
     if(listen(server,8)<0) exit(9);
+    /* The 25s request alarm is unchanged. This is the same 5s receive timeout
+       on the listening socket, so a quiet accept returns and beat() can run. */
+    timeouts(server);
 
     puts("UTR Enhanced authenticated HTTPS gateway ready");
 
     while(1) {
         signal(14,(void *)on_alarm);
+        beat();
         int fd=accept(server,0,0);
         if(fd<0) continue;
 

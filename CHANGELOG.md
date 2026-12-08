@@ -54,10 +54,12 @@ Documentation only. No runtime change and no new release.
 
 ## Unreleased — Management interface availability
 
-Host tests and a written design. No gateway, lockout, or session behavior change. No new release.
+Host tests and a stall backstop. Lockout and session handling are unchanged. The accept timeout and the beat kill are a behavior change. They are not a BZ.6.6.118 result. Do not merge them before the checks in [docs/AUTH-AVAILABILITY.md](docs/AUTH-AVAILABILITY.md) are recorded. No new release.
 
 - `tools/test-avail90.py` records the shared five-failure lockout, a plain-TCP stand-in for the request alarm, and the watchdog's `pidof` restart rule. The alarm stand-in is not TLS and not a router measurement.
-- The design and the BZ.6.6.118 checks that are still required are in [docs/AUTH-AVAILABILITY.md](docs/AUTH-AVAILABILITY.md). Those checks were not run.
+- The listening socket uses the existing five-second receive timeout, so a quiet `accept` returns and the same process writes `/tmp/utr-gateway-lan.beat`. The 25-second request alarm is unchanged. There is no thread pool.
+- The service loop sends `SIGTERM` to that pid only after the beat value has changed and then stayed still for 90 seconds, and only when `comm` is `utr-gateway-lan` and `pidof` returns one pid. A missing beat, a first beat that never changes, a symlink, or any other `comm` is left alone. `pidof` still starts a dead gateway.
+- `tools/test-avail-beat.py` is the host simulation of that accept timeout, the zero-timeout failure, and the stall backstop. It is not OpenSSL and not a router measurement.
 - Idle session timeout is not part of this change.
 
 ## 0.9.0-beta.2
