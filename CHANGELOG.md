@@ -52,6 +52,14 @@ Documentation only. No runtime change and no new release.
 - A checksum is integrity. Two host rebuilds that match are reproducibility. Neither is publisher authenticity or CI provenance. The Beta 3 archive includes `RELINK.md` and does not include a separate source tarball.
 - Native firewall protection can already be operating while the Enhanced guard is not yet running. `REG-WAN-SSH-BOOT` stays an open historical finding. The published Beta 3 tarball was not installed on hardware.
 
+## Unreleased — Management interface availability
+
+Host tests and a written design. No gateway, lockout, or session behavior change. No new release.
+
+- `tools/test-avail90.py` records the shared five-failure lockout, a plain-TCP stand-in for the request alarm, and the watchdog's `pidof` restart rule. The alarm stand-in is not TLS and not a router measurement.
+- The design and the BZ.6.6.118 checks that are still required are in [docs/AUTH-AVAILABILITY.md](docs/AUTH-AVAILABILITY.md). Those checks were not run.
+- Idle session timeout is not part of this change.
+
 ## 0.9.0-beta.2
 
 Tag `v0.9.0-beta.2`, commit `1de943a`. GitHub release: UTR Enhanced 0.9 Public Beta 2. The dashboard, About card, and login footer say 0.9 Beta 2.
