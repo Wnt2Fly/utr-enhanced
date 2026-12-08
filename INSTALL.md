@@ -1,12 +1,12 @@
-# Install UTR Enhanced 0.9 Public Beta 2
+# Install UTR Enhanced 0.9 Public Beta 3
 
-This is the install guide for a standard UniFi Travel Router. It uses the published archive from tag [v0.9.0-beta.2](https://github.com/Wnt2Fly/utr-enhanced/releases/tag/v0.9.0-beta.2), commit `1de943a`. The dashboard label inside that archive is 0.9 Beta 2.
+This is the install guide for a standard UniFi Travel Router. It uses the published archive from tag [v0.9.0-beta.3](https://github.com/Wnt2Fly/utr-enhanced/releases/tag/v0.9.0-beta.3). The dashboard label inside that archive is 0.9 Beta 3. The installer banner is 0.9 Public Beta 3.
 
-Run the `install.sh` that is inside the archive. Do not replace it with `install.sh` from a later git checkout. The later installer asks for files this archive does not contain.
+Run the `install.sh` that is inside this archive. Do not mix it with the superseded [v0.9.0-beta.2](https://github.com/Wnt2Fly/utr-enhanced/releases/tag/v0.9.0-beta.2) archive, and do not replace it with `install.sh` from a different commit.
 
 Commands are marked **Host** or **Router**. Host means the computer you are installing from. Router means a shell on the UTR.
 
-The published installer has not had a fresh stock trial, commit, and removal recorded on hardware. A later installer on `main` has. That result is summarized under [Published archive and later source](#published-archive-and-later-source). It is not a result for this download.
+This archive packages the corrected installer that was already on `main`. That installer had one recorded lifecycle on firmware `BZ.6.6.118` before this archive was built. This archive itself was not run on a router. That earlier result is summarized under [This archive and the superseded Beta 2 archive](#this-archive-and-the-superseded-beta-2-archive). It is not a new physical run of this download.
 
 Use a spare router. Keep physical access. Do not point this at a router you need for travel or work.
 
@@ -38,7 +38,7 @@ Trial removed; flash readback checked.
 
 What that command removes:
 
-- The Enhanced directory, after moving it to `/tmp/utr90-removed` on the router. A second removal refuses to run while that path exists. The later installer on `main` uses a new `/tmp/utr90-removed.XXXXXX` directory instead. This archive does not.
+- The Enhanced directory, after moving it to a new `/tmp/utr90-removed.XXXXXX` directory on the router. Another removal uses a different directory. Removal does not copy the private backup back. The superseded `v0.9.0-beta.2` archive used a fixed `/tmp/utr90-removed` path and refused a second removal while that path existed. This archive does not.
 - The Enhanced service and the dashboard listeners. The script then requires that nothing is listening on ports 8443 or 8080.
 - The startup job this installer added at commit, and the saved cron status from before that job. Other lines in the router's configuration file stay.
 - Its firewall rules, on both IPv4 and IPv6, when those rules still match what Enhanced installed. If they do not match, removal stops.
@@ -64,7 +64,7 @@ The private backup is created at trial, on your computer, before the Enhanced di
 | `admin-password` | The dashboard password generated during trial. It is not a previous router password. |
 | `utr.crt` | The certificate generated during trial. |
 
-The installer has no command that copies `system.cfg` and `persistent.tar.gz` back onto the router. That copy-back is not a verified restore. If the flash write during removal fails, this archive puts the Enhanced directory back and restores the configuration file it was about to write. It does not apply the private backup. A later installer on `main` also starts the service again after that failure. Neither path has been validated as an exact return to the pre-install router.
+The installer has no command that copies `system.cfg` and `persistent.tar.gz` back onto the router. That copy-back is not a verified restore. If the flash write during removal fails, this archive puts the Enhanced directory back, restores the configuration file it was about to write, and starts the service again. It does not apply the private backup. That path has not been validated as an exact return to the pre-install router.
 
 Factory reset is the router's own reset. This installer does not run it. Factory reset removes the router's existing configuration, not only Enhanced. Use it when you intend to erase that configuration. It is not the next step after a normal uninstall.
 
@@ -83,7 +83,7 @@ listeners-clear
 
 `dir:0` means the Enhanced directory is gone. `listeners-clear` means ports 8443 and 8080 are not listening. Opening `https://192.168.29.1:8443/` in a browser should not load the dashboard. If that page loads, removal did not finish.
 
-This archive's removal has not had its own hardware run. A later installer on `main` completed removal once on firmware `BZ.6.6.118`. That run is not a test that the router matched the private backup.
+This archive's removal has not had its own hardware run. The corrected installer this archive packages completed removal once on firmware `BZ.6.6.118`. That run is not a test that the router matched the private backup, and it is not a run of this archive.
 
 ## 1. Supported hardware and firmware
 
@@ -213,46 +213,46 @@ Expected output:
 ```bash
 mkdir -p "$HOME/utr-enhanced-download"
 cd "$HOME/utr-enhanced-download"
-curl -fL -o SHA256SUMS "https://github.com/Wnt2Fly/utr-enhanced/releases/download/v0.9.0-beta.2/SHA256SUMS"
-curl -fL -o utr-enhanced-beta2.tar.gz "https://github.com/Wnt2Fly/utr-enhanced/releases/download/v0.9.0-beta.2/utr-enhanced-beta2.tar.gz"
+curl -fL -o SHA256SUMS "https://github.com/Wnt2Fly/utr-enhanced/releases/download/v0.9.0-beta.3/SHA256SUMS"
+curl -fL -o utr-enhanced-beta3.tar.gz "https://github.com/Wnt2Fly/utr-enhanced/releases/download/v0.9.0-beta.3/utr-enhanced-beta3.tar.gz"
 ```
 
-The release also offers `utr-enhanced-beta2-source.tar.gz` and `utr-enhanced-beta2-third-party-source.tar.gz`. You do not need them to install the precompiled runtime. [BUILD.md](BUILD.md) describes them.
+`v0.9.0-beta.2` is still online and is superseded. Do not download it for a new install. [BUILD.md](BUILD.md) is how to compile from this git tree. This release does not include a separate source tarball.
 
 ## 10. SHA256 verification
 
 **Host** (Linux, or anywhere `sha256sum` exists):
 
 ```bash
-grep '  utr-enhanced-beta2.tar.gz$' SHA256SUMS | sha256sum -c -
+grep '  utr-enhanced-beta3.tar.gz$' SHA256SUMS | sha256sum -c -
 ```
 
 **Host** (macOS, if `sha256sum` is not installed):
 
 ```bash
-grep '  utr-enhanced-beta2.tar.gz$' SHA256SUMS | shasum -a 256 -c -
+grep '  utr-enhanced-beta3.tar.gz$' SHA256SUMS | shasum -a 256 -c -
 ```
 
 Expected output:
 
 ```text
-utr-enhanced-beta2.tar.gz: OK
+utr-enhanced-beta3.tar.gz: OK
 ```
 
-The published `SHA256SUMS` lists three files. Checking one line does not download the other two. A mismatch means stop. Do not extract that file.
+`SHA256SUMS` on this release lists `utr-enhanced-beta3.tar.gz`. A mismatch means stop. Do not extract that file.
 
-The checksum recorded for `utr-enhanced-beta2.tar.gz` is `cdeff3dc21db6b4db36ee39a4a59c3aef4d61331f2423d3ec0088cec46d8003c`.
+The checksum recorded for `utr-enhanced-beta3.tar.gz` is `dabd2190601b918cbdec38bbd706e73fb9c506e765766f03336058f89e488f72`.
 
 ## 11. Extract
 
 **Host:**
 
 ```bash
-tar -xzf utr-enhanced-beta2.tar.gz
-cd utr-enhanced-beta2
+tar -xzf utr-enhanced-beta3.tar.gz
+cd utr-enhanced-beta3
 ```
 
-The archive contains `install.sh`, `tools/stock90.sh`, `runtime/`, `RELINK.md`, `licenses/`, and a short `README.md`. `runtime/SHA256SUMS` is the manifest the trial compares. Check it before trial.
+The archive contains `install.sh`, `tools/stock90.sh`, `tools/stock-config90.py`, `tools/runtime-manifest.py`, `tools/storage-budget.sh`, `runtime/` (including `v05/lcd-recover40.sh`), `licenses/`, `LICENSE`, and a short `README.md`. `runtime/SHA256SUMS` is the manifest the trial compares. Check it before trial.
 
 **Host:**
 
@@ -278,7 +278,7 @@ Expected output:
 PASS stock preflight
 ```
 
-That command checks root, firmware `BZ.6.6.118`, the cfg partition, `192.168.29.1/24` on `br-lan`, stock tools, and a clean device: no `/etc/persistent/utr-enhanced`, no `UTR_V05` or `UTR_RC3` chain, no listener on 8443 or 8080, and no persistent reference to the application. The published script exits on failure without a dedicated sentence. The checks you can run by hand are under [Troubleshooting](#troubleshooting).
+That command checks root, firmware `BZ.6.6.118`, the cfg partition, `192.168.29.1/24` on `br-lan`, stock tools, and a clean device: no `/etc/persistent/utr-enhanced`, no `UTR_V05` or `UTR_RC3` chain on IPv4 or IPv6, no listener on 8443 or 8080, and no persistent reference to the application. A firmware or LAN failure prints `Stock preflight failed:`. A device that is already occupied prints `Stock check failed:`. The checks you can run by hand are under [Troubleshooting](#troubleshooting).
 
 ## 13. Temporary trial
 
@@ -305,16 +305,16 @@ Do not click Save settings to flash during trial. Commit or discard using this t
 Before those lines, a successful web check prints:
 
 ```text
-PASS authenticated HTTPS and listener bindings
+PASS certificate-verified HTTPS, loopback dashboard, and listener bindings
 ```
 
-The storage line from the published installer looks like:
+The storage line looks like:
 
 ```text
-Archive + config + reserve: N / 350000
+Storage projection: N bytes; with reserve: M / 400000 bytes
 ```
 
-`N` is measured on the router. The published script requires `N` to be at most `350000`. There is no separate success word for that line. If it does not hold, the script stops.
+`N` is the measured archive plus configuration. `M` is `N` plus a 20,000-byte reserve. The script stops when `M` is greater than `400000`. There is no separate success word for that line.
 
 The backup directory is mode `0700` under `~/utr-private-backups/`. It contains `admin-password`, `utr.crt`, `system.cfg`, and `persistent.tar.gz`. Do not publish that directory.
 
@@ -356,7 +356,7 @@ Expected `curl` output:
 
 On the host's browser, open `https://192.168.29.1:8443/`. The warning is for this self-signed certificate. Compare the SHA-256 fingerprint with the `openssl x509 -fingerprint -sha256` line before you continue. This guide does not give click paths for a particular browser.
 
-Log in as `admin` with the contents of `admin-password`. The page should identify itself as 0.9 Beta 2.
+Log in as `admin` with the contents of `admin-password`. The page should identify itself as 0.9 Beta 3.
 
 Exercise the pages you care about before commit. Do not use Save settings to flash.
 
@@ -372,19 +372,13 @@ Expected final line:
 PASS flash readback. Reboot validation still required.
 ```
 
-The published commit reads `auth-token` and requires Base64. After the service starts, that file can be rewritten to a `p2$` verifier. The published script then stops with:
+This archive checks the dashboard on the router through the loopback `auth-secret` header `X-UTR-Auth`. It does not send that secret to `192.168.29.1`, and it does not send the on-disk `p2$` verifier as an HTTPS Basic password. The superseded `v0.9.0-beta.2` archive can still stop with `Bad token format`. Do not use that archive for a new install.
 
-```text
-Bad token format
-```
-
-That message is in the published `tools/stock90.sh`. A later physical trial on firmware `BZ.6.6.118` hit the same check and did not write flash. The correction is on `main` and is not in this archive. If you see `Bad token format`, do not treat the install as committed. Use removal below. Do not switch in `install.sh` from git. It does not match this runtime.
-
-Commit also refuses to continue when `stock90-cron` already exists or when `/tmp/utr90-removed` exists. The published script does not print a sentence for that test. It exits because the remote test returned non-zero.
+Commit refuses to continue when `stock90-cron` already records a cron change. The message is `Commit refused: stock90-cron already records a cron change.` A previous `/tmp/utr90-removed.XXXXXX` directory does not block trial or commit. That directory is a removal backup, not this installation.
 
 ## 17. Reboot and startup
 
-The published installer does not reboot the router. After `PASS flash readback`, restart the router. The recorded lifecycle for the later installer on `main` included a warm reboot and a cold power cycle. This download was not that run.
+This installer does not reboot the router. After `PASS flash readback`, restart the router. The recorded lifecycle for the corrected installer, before this archive was built, included a warm reboot and a cold power cycle on `BZ.6.6.118`. This download was not that run.
 
 When SSH works again:
 
@@ -411,19 +405,19 @@ Trial failed. Do not save or reboot until checking the private backup and runnin
 
 Use `./install.sh remove --confirm-remove` from the archive directory. Keep the private backup. If removal fails, do not restore another router's backup and do not factory-reset as an automatic next step. More recovery limits are in [docs/RECOVERY.md](docs/RECOVERY.md).
 
-## Published archive and later source
+## This archive and the superseded Beta 2 archive
 
-| | Published `v0.9.0-beta.2` | Git `main` after that tag |
+| | This archive, `v0.9.0-beta.3` | Superseded `v0.9.0-beta.2` |
 |---|---|---|
-| Commit check | Sends `auth-token` as Basic and can stop with `Bad token format` | Reads loopback `auth-secret` on the router and does not send it to `192.168.29.1` |
-| Storage line | `Archive + config + reserve: N / 350000` | `Storage projection:` against a 400,000-byte budget |
-| `lcd-recover40.sh` | Not in the archive, not required by its installer | Required in the runtime bundle |
-| Removal directory | Fixed `/tmp/utr90-removed` | A new `/tmp/utr90-removed.XXXXXX` each time |
-| Hardware lifecycle | Not recorded for this archive | One BZ.6.6.118 run of the corrected installer: removal, trial, commit with the backup still present, flash readback, and a monitored reboot |
+| Commit check | Loopback `auth-secret` with `X-UTR-Auth` on the router. The secret is not sent to `192.168.29.1` | Sends `auth-token` as Basic and can stop with `Bad token format` |
+| Storage line | `Storage projection:` against a 400,000-byte budget and a 20,000-byte reserve | `Archive + config + reserve: N / 350000` |
+| `lcd-recover40.sh` | In `runtime/v05/` and required | Not in that archive |
+| Removal directory | A new `/tmp/utr90-removed.XXXXXX` each time. A failed flash write puts that installation back | Fixed `/tmp/utr90-removed` |
+| Hardware lifecycle | Not run as this archive. The behavior it packages had one BZ.6.6.118 lifecycle before the archive was built | Not that run |
 
-On that later run, native IPv4 and IPv6 firewall configuration matched the factory-reset baseline, seven native `ip6tables.*` entries stayed, both guards reported protected, and the listeners stayed on `127.0.0.1:8080` and `192.168.29.1:8443`. Enhanced started from cron. Browser authentication passed. Six steady-state IPv4 and IPv6 WAN management port tests passed. Warm and cold boots passed with zero observed successful WAN IPv6 SSH connections. The current Enhanced install, removal, reinstall, and flash persistence kept all native firewall entries. `REG-WAN-SSH-BOOT` stays open and was not reproduced on that hardware-tested configuration. Polling cannot exclude short windows. The current-tree statement is [docs/WAN-BOOT-SSH.md](docs/WAN-BOOT-SSH.md).
+On that earlier corrected-installer run, native IPv4 and IPv6 firewall configuration matched the factory-reset baseline, seven native `ip6tables.*` entries stayed, both guards reported protected, and the listeners stayed on `127.0.0.1:8080` and `192.168.29.1:8443`. Enhanced started from cron. Browser authentication passed. Six steady-state IPv4 and IPv6 WAN management port tests passed. Warm and cold boots passed with zero observed successful WAN IPv6 SSH connections. The current Enhanced install, removal, reinstall, and flash persistence kept all native firewall entries. `REG-WAN-SSH-BOOT` is an open historical finding and was not reproduced on that hardware-tested configuration. Cause and attribution remain undetermined. No disclosure process is underway. Polling cannot exclude short windows. The current-tree statement is [docs/WAN-BOOT-SSH.md](docs/WAN-BOOT-SSH.md).
 
-Those sentences describe `main`. They do not reclassify this published archive.
+Those sentences are the hardware record for the installer this archive packages. They are not a run of the Beta 3 file itself.
 
 ## Troubleshooting
 
@@ -466,7 +460,7 @@ Expected: `0`, then `BZ.6.6.118`, and an address line containing `192.168.29.1/2
 
 ### Storage limit
 
-The published trial and commit print `Archive + config + reserve: N / 350000` and stop when `N` is greater than `350000`. Nothing in this guide raises that limit. Do not pass a flag that skips the `cfgmtd` size check. The git-tree budget is a different number and a different script. See [BUILD.md](BUILD.md).
+Trial and commit print `Storage projection: N bytes; with reserve: M / 400000 bytes` and stop when `M` is greater than `400000`. Nothing in this guide raises that limit. Do not pass a flag that skips the `cfgmtd` size check. The superseded Beta 2 archive used a 350,000-byte line. See [BUILD.md](BUILD.md).
 
 ### Certificate errors
 

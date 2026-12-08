@@ -1,6 +1,6 @@
 # Security policy
 
-UTR Enhanced 0.9 Public Beta 2 is an unofficial root-level add-on for a standard UniFi Travel Router on firmware BZ.6.6.118. It is not a finished product and it has not had an independent security audit. Do not expose the dashboard or SSH to the public Internet.
+UTR Enhanced 0.9 Public Beta 3 is an unofficial root-level add-on for a standard UniFi Travel Router on firmware BZ.6.6.118. It is not a finished product and it has not had an independent security audit. Do not expose the dashboard or SSH to the public Internet.
 
 ## Reporting
 
@@ -10,7 +10,7 @@ https://github.com/Wnt2Fly/utr-enhanced/security/advisories/new
 
 The repository API fields returned for secret scanning and Dependabot do not show that form as enabled. If the page says reporting is unavailable, open a GitHub issue that asks only for a private contact. Put no vulnerability detail, no credentials, no backups, and no reproduction in that issue. Do not put vulnerability details in [GitHub Discussions](https://github.com/Wnt2Fly/utr-enhanced/discussions). Discussions are for questions, install help, feature suggestions, and community feedback. Do not send packets, captures, or unredacted diagnostics.
 
-Supported reports name the model, firmware, and whether the build is tag `v0.9.0-beta.2` or git `main`. Say whether the observation is source-level, simulated, or physical hardware.
+Supported reports name the model, firmware, and whether the build is tag `v0.9.0-beta.3`, the superseded tag `v0.9.0-beta.2`, or git `main`. Say whether the observation is source-level, simulated, or physical hardware.
 
 ## How to read a result
 
@@ -28,7 +28,7 @@ Tag `v0.9.0-beta.2` (commit `1de943a`) includes the `p2$` verifier, the separate
 
 The stock installer after that tag was run on the development router. Removal, a new trial, and commit completed without a manual archive of the previous removal directory. Independent flash readback passed. Native IPv4 and IPv6 firewall configuration matched the factory-reset baseline. Seven native `ip6tables.*` entries stayed. A monitored reboot started the service from cron. Both guards reported protected. Listeners stayed on `127.0.0.1:8080` and `192.168.29.1:8443`. Browser authentication passed. WAN TCP checks for IPv4 and IPv6 on ports 22, 8080, and 8443 passed. Warm and cold boots passed with zero observed successful WAN IPv6 SSH connections. Polling cannot exclude short windows. That record does not close `REG-WAN-SSH-BOOT`.
 
-The published archive does not contain that installer.
+`v0.9.0-beta.3` packages that installer. The archive itself was not run on a router. `v0.9.0-beta.2` does not contain that installer.
 
 ## Current known limitations
 
@@ -51,14 +51,15 @@ These are open. A green workflow does not close them.
 
 Historical WAN IPv6 SSH exposure was observed on an earlier development configuration where native IPv6 firewall configuration was missing. Cause and attribution remain undetermined. Factory-reset stock firmware did not reproduce the exposure on a monitored warm reboot. This record does not call it a stock-firmware vulnerability. No disclosure process is underway. The current hardware-tested Enhanced configuration kept all native firewall entries. The finding stays open. Cause and attribution remain undetermined. Polling cannot exclude short windows.
 
-## Published release versus main
+## Published release versus the superseded archive
 
-| Topic | Tag `v0.9.0-beta.2` | `main` |
+| Topic | Tag `v0.9.0-beta.3` | Superseded `v0.9.0-beta.2` |
 |---|---|---|
-| Dashboard label | 0.9 Beta 2 | 0.9 Beta 2 |
-| Stock commit check | Base64 `auth-token` as Basic. Can stop with `Bad token format` | Loopback `auth-secret` on the router |
-| Removal backup | Fixed path | Unique directory per removal |
-| LCD recovery helper | Not in the published runtime archive | In the git tree and required by the stock installer |
-| `REG-WAN-SSH-BOOT` | Open historical finding. Cause and attribution remain undetermined. | Same current-tree statement |
+| Dashboard label | 0.9 Beta 3 | 0.9 Beta 2 |
+| Stock commit check | Loopback `auth-secret` on the router | Base64 `auth-token` as Basic. Can stop with `Bad token format` |
+| Removal backup | Unique directory per removal | Fixed path |
+| LCD recovery helper | In the runtime archive and required by the stock installer | Not in that runtime archive |
+| `REG-WAN-SSH-BOOT` | Open historical finding. Cause and attribution remain undetermined. No disclosure process is underway. | Same current-tree statement |
+| Hardware run of the archive | This archive was not run on a router | Not the corrected-installer lifecycle |
 
 The standing model is [THREAT-MODEL.md](THREAT-MODEL.md). The test plan is [docs/SECURITY-TEST-PLAN.md](docs/SECURITY-TEST-PLAN.md). Release gates are [docs/RELEASE-CHECKLIST.md](docs/RELEASE-CHECKLIST.md).

@@ -4,7 +4,7 @@ Historical developer note. Not the current install guide. Use [INSTALL.md](../IN
 
 
 
-This note describes the earlier RC4 development candidate. The current release is UTR Enhanced 0.9 Public Beta 2 (`0.9.0-beta.2`, tag `v0.9.0-beta.2`). On-device names such as the `UTR_RC3` firewall chain are unchanged.
+This note describes the earlier RC4 development candidate. The current release is UTR Enhanced 0.9 Public Beta 3 (`0.9.0-beta.3`, tag `v0.9.0-beta.3`). On-device names such as the `UTR_RC3` firewall chain are unchanged.
 
 Supported development target: standard UTR, BZ.6.6.118, current 9.0 RC3 installation. Run from a development host and the source repository. Keep physical recovery access and avoid concurrent administrative actions during installation.
 

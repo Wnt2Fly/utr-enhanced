@@ -18,7 +18,7 @@ import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-PAGE = b'<!doctype html><title>UTR Enhanced 0.9 Beta 2</title>\n'
+PAGE = b'<!doctype html><title>UTR Enhanced 0.9 Beta 3</title>\n'
 P2 = ('p2$' + ('ab' * 16) + '$' + ('cd' * 32)).encode()
 SECRET = b'11' * 32
 V4 = [f'iptables.{i}.rule=native-v4-{i}' for i in range(1, 8)]
@@ -45,8 +45,8 @@ def audit_credential_consumers():
     require('Bad token format' not in stock, 'stock90 still rejects the verifier as a bad token')
     require('X-UTR-Auth' in verify and '127.0.0.1:8080' in verify, 'verify_web lost loopback auth')
     require('192.168.29.1:8443' in verify, 'verify_web lost the LAN HTTPS check')
-    require("grep -q '0.9 Beta 2' \"$S/page\"" in verify, 'verify_web lost the version check')
-    require(verify.count("grep -q '0.9 Beta 2'") == 1, 'version check was duplicated')
+    require("grep -q '0.9 Beta 3' \"$S/page\"" in verify, 'verify_web lost the version check')
+    require(verify.count("grep -q '0.9 Beta 3'") == 1, 'version check was duplicated')
     for line in verify.splitlines():
         require('scp' not in line or 'auth-secret' not in line, 'verify_web copies auth-secret')
     require('auth-secret' not in (ROOT / 'tools/release90.sh').read_text(), 'release package lists auth-secret')
@@ -127,7 +127,7 @@ if cacert is not None and Path(cacert).stat().st_size <= 0:
 v05 = root / 'etc/persistent/utr-enhanced/v05'
 token_path = v05 / 'auth-token'
 secret_path = v05 / 'auth-secret'
-page = b'<!doctype html><title>UTR Enhanced 0.9 Beta 2</title>\n'
+page = b'<!doctype html><title>UTR Enhanced 0.9 Beta 3</title>\n'
 auth = ''
 presented = ''
 for header in headers:
@@ -676,7 +676,7 @@ def main():
         os.chmod(good, 0o600)
         body = work / 'page'
         proc = subprocess.run([curl, '-K', str(good), '-o', str(body), '-w', '%{http_code}', 'http://127.0.0.1:8080/'], env=neg, text=True, capture_output=True, check=True)
-        require(proc.stdout.strip() == '200' and b'0.9 Beta 2' in body.read_bytes(), 'valid loopback secret did not return the dashboard')
+        require(proc.stdout.strip() == '200' and b'0.9 Beta 3' in body.read_bytes(), 'valid loopback secret did not return the dashboard')
         proc = subprocess.run([curl, '-H', 'X-UTR-Auth: ' + SECRET.decode(), '-o', '/dev/null', '-w', '%{http_code}', 'https://192.168.29.1:8443/'], env=neg, text=True, capture_output=True, check=True)
         require(proc.stdout.strip() == '401', 'auth-secret was accepted on the LAN listener')
         secret_path = fake / 'etc/persistent/utr-enhanced/v05/auth-secret'

@@ -4,7 +4,7 @@
 
 UTR Enhanced is an unofficial local HTTPS dashboard and LCD renderer for the UniFi Travel Router. It runs beside stock firmware. It does not replace the kernel or the bootloader, and it does write persistent configuration.
 
-The published prerelease is **UTR Enhanced 0.9 Public Beta 2** (`0.9.0-beta.2`, tag [v0.9.0-beta.2](https://github.com/Wnt2Fly/utr-enhanced/releases/tag/v0.9.0-beta.2)). The dashboard label is **0.9 Beta 2**. This is a spare-router beta, not a Ubiquiti product.
+The published prerelease is **UTR Enhanced 0.9 Public Beta 3** (`0.9.0-beta.3`, tag [v0.9.0-beta.3](https://github.com/Wnt2Fly/utr-enhanced/releases/tag/v0.9.0-beta.3)). The dashboard label is **0.9 Beta 3**. The installer banner is 0.9 Public Beta 3. This is a spare-router beta, not a Ubiquiti product. [v0.9.0-beta.2](https://github.com/Wnt2Fly/utr-enhanced/releases/tag/v0.9.0-beta.2) is superseded. Do not use it for a new install.
 
 [Install](INSTALL.md) · [Build from source](BUILD.md) · [Security](SECURITY.md) · [Changelog](CHANGELOG.md)
 
@@ -92,9 +92,9 @@ The checks after uninstall are in [INSTALL.md](INSTALL.md#will-uninstall-put-the
 
 The current install guide is [INSTALL.md](INSTALL.md). It covers SSH, the published archive, checksums, trial, the generated admin password, certificate checks, commit, reboot, and removal.
 
-Download [utr-enhanced-beta2.tar.gz](https://github.com/Wnt2Fly/utr-enhanced/releases/download/v0.9.0-beta.2/utr-enhanced-beta2.tar.gz) and [SHA256SUMS](https://github.com/Wnt2Fly/utr-enhanced/releases/download/v0.9.0-beta.2/SHA256SUMS) from the v0.9.0-beta.2 release. Verify the checksum before you extract. The commands are in the guide.
+Download [utr-enhanced-beta3.tar.gz](https://github.com/Wnt2Fly/utr-enhanced/releases/download/v0.9.0-beta.3/utr-enhanced-beta3.tar.gz) and [SHA256SUMS](https://github.com/Wnt2Fly/utr-enhanced/releases/download/v0.9.0-beta.3/SHA256SUMS) from the v0.9.0-beta.3 release. Verify the checksum before you extract. The commands are in the guide. The checksum for `utr-enhanced-beta3.tar.gz` is `dabd2190601b918cbdec38bbd706e73fb9c506e765766f03336058f89e488f72`.
 
-That archive is the published installer. Later installer fixes on `main` are not in it. Do not follow older notes in place of the guide. [docs/STOCK-INSTALL-90.md](docs/STOCK-INSTALL-90.md) only points here.
+That archive is the published installer. It was not run on a router. Hardware results in the changelog are for the corrected installer already on `main` before this archive was packed. Do not follow older notes in place of the guide. [docs/STOCK-INSTALL-90.md](docs/STOCK-INSTALL-90.md) only points here.
 
 To compile and package a runtime yourself, use [BUILD.md](BUILD.md). That path uses this git tree, not the published binaries.
 

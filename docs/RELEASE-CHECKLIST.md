@@ -1,6 +1,6 @@
 # Release checklist
 
-This checklist is the permanent gate for a downloadable UTR Enhanced release. Merging to `main` does not publish a GitHub release. Do not edit the existing release `v0.9.0-beta.2` from a process change. A green functional run is not approval to publish.
+This checklist is the permanent gate for a downloadable UTR Enhanced release. Merging to `main` does not publish a GitHub release. Do not overwrite the assets of `v0.9.0-beta.2` or `v0.9.0-beta.3` from a process change. A green functional run is not approval to publish another release.
 
 The threat model is `THREAT-MODEL.md`. The test plan is `docs/SECURITY-TEST-PLAN.md`. Agent rules are `AGENTS.md`.
 
@@ -70,7 +70,7 @@ Publish signed or otherwise independently checkable checksums only after those g
 
 This is history, not a sign-off.
 
-UTR Enhanced 0.9 Public Beta 2 is the development baseline for `BZ.6.6.118` on one device. 59 integration and 107 browser checks passed after reboot on the development installation that preceded the published archive's stock-lifecycle work. `REG-WAN-SSH-BOOT` is an open historical finding (`docs/WAN-BOOT-SSH.md`). Historical WAN IPv6 SSH exposure was observed on an earlier development configuration where native IPv6 firewall configuration was missing. Cause and attribution remain undetermined. No disclosure process is underway. It was not reproduced on the current hardware-tested configuration. Polling cannot exclude short windows. HTTPS readiness during early boot is not established. IPv6 route verification is outstanding. The corrected stock installer on `main` later had one lifecycle run on that firmware. The published `v0.9.0-beta.2` archive is an earlier installer and was not that run.
+UTR Enhanced 0.9 Public Beta 2 is the development baseline for `BZ.6.6.118` on one device. 59 integration and 107 browser checks passed after reboot on the development installation that preceded the published archive's stock-lifecycle work. `REG-WAN-SSH-BOOT` is an open historical finding (`docs/WAN-BOOT-SSH.md`). Historical WAN IPv6 SSH exposure was observed on an earlier development configuration where native IPv6 firewall configuration was missing. Cause and attribution remain undetermined. No disclosure process is underway. It was not reproduced on the current hardware-tested configuration. Polling cannot exclude short windows. HTTPS readiness during early boot is not established. IPv6 route verification is outstanding. The corrected stock installer on `main` later had one lifecycle run on that firmware. `v0.9.0-beta.3` packages that installer and was not a new physical run of the archive. The published `v0.9.0-beta.2` archive is an earlier installer and was not that run.
 
 ## Distribution
 
