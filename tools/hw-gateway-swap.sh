@@ -356,6 +356,7 @@ esac
 B=$R/etc/persistent/utr-enhanced/v05
 TOP=$R/etc/persistent/utr-enhanced
 stage=
+loop_cfg=
 
 rm_stage() {
   if [ -n "$stage" ]; then
@@ -363,7 +364,16 @@ rm_stage() {
     stage=
   fi
 }
-trap rm_stage EXIT
+remote_cleanup() {
+  rm_stage
+  if [ -n "$loop_cfg" ]; then
+    rm -f "$loop_cfg"
+    loop_cfg=
+  fi
+}
+trap remote_cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
 
 sum_of() {
   _sum=$(sha256sum "$1") || return 1
@@ -471,16 +481,18 @@ case "$op" in
       echo "FAIL: auth secret shape" >&2
       exit 1
     fi
-    _cfg=$(mktemp "$R/tmp/utr-hw-cfg.XXXXXX") || exit 1
-    chmod 600 "$_cfg" || {
-      rm -f "$_cfg"
+    loop_cfg=$(mktemp "$R/tmp/utr-hw-cfg.XXXXXX") || exit 1
+    chmod 600 "$loop_cfg" || {
+      rm -f "$loop_cfg"
+      loop_cfg=
       exit 1
     }
-    printf 'header = "X-UTR-Auth: ' > "$_cfg"
-    cat "$B/auth-secret" >> "$_cfg"
-    printf '"\n' >> "$_cfg"
-    _code=$(curl --silent --show-error --config "$_cfg" --output /dev/null --write-out '%{http_code}' --connect-timeout 5 --max-time 25 "http://127.0.0.1:8080/") || _code=000
-    rm -f "$_cfg"
+    printf 'header = "X-UTR-Auth: ' > "$loop_cfg"
+    cat "$B/auth-secret" >> "$loop_cfg"
+    printf '"\n' >> "$loop_cfg"
+    _code=$(curl -q --silent --show-error --config "$loop_cfg" --output /dev/null --write-out '%{http_code}' --connect-timeout 5 --max-time 25 "http://127.0.0.1:8080/") || _code=000
+    rm -f "$loop_cfg"
+    loop_cfg=
     echo "loopback code=$_code"
     [ "$_code" = 200 ]
     ;;
@@ -540,6 +552,9 @@ strip_zeros() {
   printf '%s' "$value"
 }
 
+# A load address other than 0x10000 is evidence that this PIE file was
+# relocated away from the fixed ET_EXEC base. It is not a measurement of
+# ASLR entropy.
 check_maps() {
   local line start saw
   saw=0
@@ -728,7 +743,9 @@ hw_gateway_main() {
   fi
 
   apply_host_test_overrides
-  trap on_exit EXIT INT TERM
+  trap on_exit EXIT
+  trap 'exit 130' INT
+  trap 'exit 143' TERM
   local_secrets
   prove_archive
   expect_remote baseline 'baseline_ok'

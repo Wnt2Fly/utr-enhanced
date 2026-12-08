@@ -359,7 +359,7 @@ def ssh_ops(state):
 def test_static():
     lib = LIB.read_text()
     lib_hash = sha(lib)
-    require(lib_hash == '45bbc070b18516232bff09d6083f76b28f62c7f98ecb8a5782f07e2c10e249d2', 'library hash drifted')
+    require(lib_hash == '4b29e3c867b45d8898b8c5ba06e35b91806ffca3db26389dd199511e3e90e393', 'library hash drifted')
     body = remote_body()
     for kind, path in SCRIPTS.items():
         text = path.read_text()
@@ -397,7 +397,14 @@ def test_static():
     require('main/extracted/utr-enhanced-candidate/runtime/v05/utr-gateway-lan' in lib, 'extracted main path')
     require('main/utr-enhanced-candidate/runtime/v05/utr-gateway-lan' in lib, 'loose main path')
     require('curl -q ' in lib, 'workstation curl can read curlrc')
-    require('curl -q ' not in body, 'router curl was given -q')
+    require('curl -q --silent --show-error --config "$loop_cfg"' in body, 'loopback curl ignores curlrc')
+    require("trap 'exit 130' INT" in lib and "trap 'exit 143' TERM" in lib, 'signal handlers missing')
+    require('trap on_exit EXIT\n' in lib, 'exit handler missing')
+    require('trap on_exit EXIT INT TERM' not in lib, 'signals bypass the exit handler')
+    require("trap 'exit 130' INT" in body and "trap 'exit 143' TERM" in body, 'remote signals missing')
+    require('remote_cleanup' in body and 'loop_cfg' in body, 'loopback config is not trapped')
+    require('evidence that this PIE file was\n# relocated' in lib, 'map check wording')
+    require('not a measurement of\n# ASLR entropy' in lib, 'map check claims entropy')
     require('--connect-timeout 5' in body and '--max-time 25' in body, 'router timeouts')
     require('http://127.0.0.1:8080/' in body, 'loopback check missing')
     require('https://127.0.0.1' not in code, 'https targets loopback')
@@ -702,13 +709,15 @@ exit 0
 exit 0
 ''')
     write_exe(bin_dir / 'curl', r'''#!/usr/bin/env python3
-import os, sys
+import os, sys, time
 from pathlib import Path
 args = sys.argv[1:]
 
 def flag(name):
     return args[args.index(name) + 1]
 
+if not args or args[0] != '-q':
+    sys.exit(9)
 if flag('--connect-timeout') != '5' or flag('--max-time') != '25':
     sys.exit(9)
 if 'http://127.0.0.1:8080/' not in args:
@@ -720,7 +729,11 @@ if 'X-UTR-Auth' not in text or secret not in text:
     sys.exit(9)
 if (cfg.stat().st_mode & 0o777) != 0o600:
     sys.exit(9)
-Path(os.environ['REMOTE_CURL_MARK']).write_text('ran')
+if os.environ.get('REMOTE_CURL_HOLD') == '1':
+    Path(os.environ['REMOTE_CURL_MARK']).write_text(str(cfg))
+    time.sleep(30)
+else:
+    Path(os.environ['REMOTE_CURL_MARK']).write_text('ran')
 sys.stdout.write('200')
 ''')
 
@@ -856,7 +869,51 @@ exit 0
             require(line in back.stdout.splitlines(), back.stdout)
         require(gateway.read_bytes() == blobs['main'], 'restore did not return the main gateway')
         require(not (root / 'tmp' / 'utr-gw-pie').exists(), 'candidate temp file left behind')
+
+        mark.write_text('')
+        held_env = os.environ.copy()
+        held_env['PATH'] = str(bin_dir) + os.pathsep + held_env.get('PATH', '')
+        held_env['REMOTE_SECRET'] = str(secret)
+        held_env['REMOTE_CURL_MARK'] = str(mark)
+        held_env['REMOTE_CURL_HOLD'] = '1'
+        held = subprocess.Popen(
+            ['sh', '-s', '--',
+             sha(blobs['main']), sha(blobs['gw']), sha(blobs['service']), sha(blobs['apply']),
+             sha(blobs['web']), sha(blobs['orig_gw']), sha(blobs['orig_web']), str(root),
+             'loopback:utr-gw-pie'],
+            text=True,
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            env=held_env,
+            start_new_session=True,
+        )
+        assert held.stdin is not None
+        held.stdin.write(remote_body())
+        held.stdin.close()
+        held.stdin = None
+        deadline = time.time() + 10
+        cfg_path = ''
+        while time.time() < deadline:
+            text = mark.read_text() if mark.exists() else ''
+            if text.startswith('/'):
+                cfg_path = text.strip()
+                break
+            if held.poll() is not None:
+                break
+            time.sleep(0.05)
+        require(cfg_path, 'interrupted loopback did not reach curl')
+        require(Path(cfg_path).is_file(), 'loopback config was missing before the signal')
+        os.killpg(held.pid, signal.SIGTERM)
+        held_out, held_err = held.communicate(timeout=10)
+        require(held.returncode != 0, held_out + held_err)
+        require(not Path(cfg_path).exists(), 'interrupt left the loopback config')
+        require(SECRET not in held_out + held_err, 'interrupt printed the secret')
     finally:
+        proc = locals().get('held')
+        if proc is not None and proc.poll() is None:
+            os.killpg(proc.pid, signal.SIGTERM)
+            proc.communicate(timeout=10)
         shutil.rmtree(home)
     print('remote script ok')
 
