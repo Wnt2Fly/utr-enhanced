@@ -9,7 +9,7 @@ The published prerelease is **UTR Enhanced 0.9 Public Beta 2** (`0.9.0-beta.2`, 
 [Install](INSTALL.md) · [Build from source](BUILD.md) · [Security](SECURITY.md) · [Changelog](CHANGELOG.md)
 
 > [!WARNING]
-> Use a router you can recover. Installation needs root-equivalent SSH and writes flash when you commit. `REG-WAN-SSH-BOOT` is an open historical finding. It was not reproduced on the current hardware-tested configuration. Polling cannot exclude arbitrarily short windows. See [docs/WAN-BOOT-SSH.md](docs/WAN-BOOT-SSH.md).
+> Use a router you can recover. Installation needs root-equivalent SSH and writes flash when you commit. `REG-WAN-SSH-BOOT` is an open historical finding. It was not reproduced on the current hardware-tested configuration. Polling cannot exclude short windows. See [docs/WAN-BOOT-SSH.md](docs/WAN-BOOT-SSH.md).
 
 ## What it does
 
@@ -102,11 +102,11 @@ To compile and package a runtime yourself, use [BUILD.md](BUILD.md). That path u
 
 The service runs as root. Commit writes the router's persistent configuration. Rollback of a developer upgrade restores application files. It is not a factory restore. Owned removal is only for an install this stock installer created.
 
-`REG-WAN-SSH-BOOT` is an open historical finding. Historical WAN IPv6 SSH exposure was observed on an earlier development configuration where native IPv6 firewall configuration was missing. The cause and attribution are undetermined. It was not reproduced on the current hardware-tested configuration. Warm and cold boots passed with zero observed successful WAN IPv6 SSH connections. Six steady-state IPv4 and IPv6 WAN management port tests passed. Polling cannot exclude arbitrarily short windows. The LAN SSH candidate is experimental and undeployed. Reporting and the rest of the current limitations are in [SECURITY.md](SECURITY.md).
+`REG-WAN-SSH-BOOT` is an open historical finding. Historical WAN IPv6 SSH exposure was observed on an earlier development configuration where native IPv6 firewall configuration was missing. Cause and attribution remain undetermined. No disclosure process is underway. It was not reproduced on the current hardware-tested configuration. Warm and cold boots passed with zero observed successful WAN IPv6 SSH connections. Six steady-state IPv4 and IPv6 WAN management port tests passed. Polling cannot exclude short windows. The LAN SSH candidate is experimental and undeployed. Reporting and the rest of the current limitations are in [SECURITY.md](SECURITY.md).
 
 ## Project links
 
-Questions, bug reports, and compatibility notes go to [GitHub issues](https://github.com/Wnt2Fly/utr-enhanced/issues). Pull requests follow [CONTRIBUTING.md](CONTRIBUTING.md). Do not attach credentials, VPN profiles, private backups, or unredacted screenshots.
+Questions, install help, and compatibility notes go to [GitHub Discussions](https://github.com/Wnt2Fly/utr-enhanced/discussions), including [Q&A](https://github.com/Wnt2Fly/utr-enhanced/discussions/categories/q-a). Feature suggestions go to [Ideas](https://github.com/Wnt2Fly/utr-enhanced/discussions/categories/ideas). Actionable bugs go to [GitHub Issues](https://github.com/Wnt2Fly/utr-enhanced/issues). Vulnerability reports follow [SECURITY.md](SECURITY.md). Pull requests follow [CONTRIBUTING.md](CONTRIBUTING.md). Do not attach credentials, VPN profiles, private backups, or unredacted screenshots.
 
 Independent project. UniFi and Ubiquiti are names of their owner. Original project code is [MIT](LICENSE). Notices are in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md). The short product warning is [DISCLAIMER.md](DISCLAIMER.md).
 

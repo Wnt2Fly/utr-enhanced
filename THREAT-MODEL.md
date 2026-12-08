@@ -90,7 +90,7 @@ Keep a LAN path and physical access. The installer-printed `rollback.sh` is not 
 
 ### REG-WAN-SSH-BOOT
 
-`REG-WAN-SSH-BOOT` is an open historical finding. Historical WAN IPv6 SSH exposure was observed on an earlier development configuration where native IPv6 firewall configuration was missing. The cause and attribution are undetermined. A factory-reset of the development router did not reproduce it on a monitored warm reboot. The current Enhanced install, removal, reinstall, and flash persistence kept all native firewall entries. Warm and cold boots passed with zero observed successful WAN IPv6 SSH connections. Six steady-state IPv4 and IPv6 WAN management port tests passed. Polling cannot exclude arbitrarily short windows. The finding was not reproduced on the current hardware-tested configuration. The LAN SSH candidate is experimental and undeployed. The current-tree statement is `docs/WAN-BOOT-SSH.md`. Older commits are unchanged.
+`REG-WAN-SSH-BOOT` is an open historical finding. Historical WAN IPv6 SSH exposure was observed on an earlier development configuration where native IPv6 firewall configuration was missing. Cause and attribution remain undetermined. Factory-reset stock firmware did not reproduce the exposure on a monitored warm reboot. This record does not call it a stock-firmware vulnerability. No disclosure process is underway. The current Enhanced install, removal, reinstall, and flash persistence kept all native firewall entries. Warm and cold boots passed with zero observed successful WAN IPv6 SSH connections. Six steady-state IPv4 and IPv6 WAN management port tests passed. Polling cannot exclude short windows. The finding was not reproduced on the current hardware-tested configuration. The LAN SSH candidate is experimental and undeployed. The current-tree statement is `docs/WAN-BOOT-SSH.md`. Older commits are unchanged.
 
 This tree does not install `rc.prestart` or `rc.poststart`, and it does not write `sshd.*`. Those are startup facts. They are not a cause for the historical observation.
 
@@ -107,7 +107,7 @@ Commit `27e4b45` records one later 40-second test on `BZ.6.6.118`. Both custom p
 ## Unresolved limitations
 
 - No security audit has been completed. WAN isolation is not guaranteed.
-- `REG-WAN-SSH-BOOT` is an open historical finding. Cause and attribution are undetermined. It was not reproduced on the current hardware-tested configuration. Polling cannot exclude arbitrarily short windows. The LAN SSH candidate is experimental and undeployed. See `docs/WAN-BOOT-SSH.md`.
+- `REG-WAN-SSH-BOOT` is an open historical finding. Cause and attribution remain undetermined. It was not reproduced on the current hardware-tested configuration. Polling cannot exclude short windows. The LAN SSH candidate is experimental and undeployed. See `docs/WAN-BOOT-SSH.md`.
 - LCD simultaneous-crash recovery has one 40-second hardware run on `BZ.6.6.118`. Renderer-only kill, other signals, reboot, and a repeated suite were not run.
 - The corrected stock installer on `main` had one BZ.6.6.118 lifecycle (removal, trial, commit, flash readback, monitored reboot). The published `v0.9.0-beta.2` archive is an earlier installer and was not that run. Portable upgrade and repair are not implemented.
 - GitHub private vulnerability reporting still has to be enabled by the maintainer before a public launch.

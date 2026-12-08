@@ -8,7 +8,7 @@ There is no published security email in this repository. Use GitHub private vuln
 
 https://github.com/Wnt2Fly/utr-enhanced/security/advisories/new
 
-The repository API fields returned for secret scanning and Dependabot do not show that form as enabled. If the page says reporting is unavailable, open a GitHub issue that asks only for a private contact. Put no vulnerability detail, no credentials, no backups, and no reproduction in that issue. Do not send packets, captures, or unredacted diagnostics.
+The repository API fields returned for secret scanning and Dependabot do not show that form as enabled. If the page says reporting is unavailable, open a GitHub issue that asks only for a private contact. Put no vulnerability detail, no credentials, no backups, and no reproduction in that issue. Do not put vulnerability details in [GitHub Discussions](https://github.com/Wnt2Fly/utr-enhanced/discussions). Discussions are for questions, install help, feature suggestions, and community feedback. Do not send packets, captures, or unredacted diagnostics.
 
 Supported reports name the model, firmware, and whether the build is tag `v0.9.0-beta.2` or git `main`. Say whether the observation is source-level, simulated, or physical hardware.
 
@@ -26,7 +26,7 @@ Tag `v0.9.0-beta.2` (commit `1de943a`) includes the `p2$` verifier, the separate
 
 ## Fixed on main, on one BZ.6.6.118 router
 
-The stock installer after that tag was run on the development router. Removal, a new trial, and commit completed without a manual archive of the previous removal directory. Independent flash readback passed. Native IPv4 and IPv6 firewall configuration matched the factory-reset baseline. Seven native `ip6tables.*` entries stayed. A monitored reboot started the service from cron. Both guards reported protected. Listeners stayed on `127.0.0.1:8080` and `192.168.29.1:8443`. Browser authentication passed. WAN TCP checks for IPv4 and IPv6 on ports 22, 8080, and 8443 passed. Warm and cold boots passed with zero observed successful WAN IPv6 SSH connections. Polling cannot exclude arbitrarily short windows. That record does not close `REG-WAN-SSH-BOOT`.
+The stock installer after that tag was run on the development router. Removal, a new trial, and commit completed without a manual archive of the previous removal directory. Independent flash readback passed. Native IPv4 and IPv6 firewall configuration matched the factory-reset baseline. Seven native `ip6tables.*` entries stayed. A monitored reboot started the service from cron. Both guards reported protected. Listeners stayed on `127.0.0.1:8080` and `192.168.29.1:8443`. Browser authentication passed. WAN TCP checks for IPv4 and IPv6 on ports 22, 8080, and 8443 passed. Warm and cold boots passed with zero observed successful WAN IPv6 SSH connections. Polling cannot exclude short windows. That record does not close `REG-WAN-SSH-BOOT`.
 
 The published archive does not contain that installer.
 
@@ -34,7 +34,7 @@ The published archive does not contain that installer.
 
 These are open. A green workflow does not close them.
 
-- `REG-WAN-SSH-BOOT` is an open historical finding. Historical WAN IPv6 SSH exposure was observed on an earlier development configuration where native IPv6 firewall configuration was missing. The cause and attribution are undetermined. A factory-reset of the development router did not reproduce it on a monitored warm reboot. The current Enhanced install, removal, reinstall, and flash persistence kept all native firewall entries. Warm and cold boots passed with zero observed successful WAN IPv6 SSH connections. Six steady-state IPv4 and IPv6 WAN management port tests passed. Polling cannot exclude arbitrarily short windows. The finding was not reproduced on the current hardware-tested configuration. The LAN SSH candidate is experimental and undeployed. See [docs/WAN-BOOT-SSH.md](docs/WAN-BOOT-SSH.md).
+- `REG-WAN-SSH-BOOT` is an open historical finding. Historical WAN IPv6 SSH exposure was observed on an earlier development configuration where native IPv6 firewall configuration was missing. Cause and attribution remain undetermined. Factory-reset stock firmware did not reproduce the exposure on a monitored warm reboot. This record does not call it a stock-firmware vulnerability. No disclosure process is underway. The current Enhanced install, removal, reinstall, and flash persistence kept all native firewall entries. Warm and cold boots passed with zero observed successful WAN IPv6 SSH connections. Six steady-state IPv4 and IPv6 WAN management port tests passed. Polling cannot exclude short windows. The finding was not reproduced on the current hardware-tested configuration. The LAN SSH candidate is experimental and undeployed. See [docs/WAN-BOOT-SSH.md](docs/WAN-BOOT-SSH.md).
 - The login page built by `web/patch-gateway90.py` sends `script-src 'unsafe-inline'`. That is the CSP header this patch writes. A second dashboard CSP header was not found in that file.
 - The gateway is built with `-fno-stack-protector` against the router's TLS library. Host sanitizers do not run that ARM binary.
 - The uplink helper still places the passphrase in the argument list of the stock wireless tool.
@@ -49,7 +49,7 @@ These are open. A green workflow does not close them.
 
 ## Historical finding not reproduced
 
-Historical WAN IPv6 SSH exposure was observed on an earlier development configuration where native IPv6 firewall configuration was missing. The cause and attribution are undetermined. A factory-reset of the development router did not reproduce it on a monitored warm reboot. The current hardware-tested Enhanced configuration kept all native firewall entries. The finding stays open. Cause and attribution are undetermined. Polling cannot exclude arbitrarily short windows.
+Historical WAN IPv6 SSH exposure was observed on an earlier development configuration where native IPv6 firewall configuration was missing. Cause and attribution remain undetermined. Factory-reset stock firmware did not reproduce the exposure on a monitored warm reboot. This record does not call it a stock-firmware vulnerability. No disclosure process is underway. The current hardware-tested Enhanced configuration kept all native firewall entries. The finding stays open. Cause and attribution remain undetermined. Polling cannot exclude short windows.
 
 ## Published release versus main
 
@@ -59,6 +59,6 @@ Historical WAN IPv6 SSH exposure was observed on an earlier development configur
 | Stock commit check | Base64 `auth-token` as Basic. Can stop with `Bad token format` | Loopback `auth-secret` on the router |
 | Removal backup | Fixed path | Unique directory per removal |
 | LCD recovery helper | Not in the published runtime archive | In the git tree and required by the stock installer |
-| `REG-WAN-SSH-BOOT` | Open historical finding. Cause and attribution undetermined. | Same current-tree statement |
+| `REG-WAN-SSH-BOOT` | Open historical finding. Cause and attribution remain undetermined. | Same current-tree statement |
 
 The standing model is [THREAT-MODEL.md](THREAT-MODEL.md). The test plan is [docs/SECURITY-TEST-PLAN.md](docs/SECURITY-TEST-PLAN.md). Release gates are [docs/RELEASE-CHECKLIST.md](docs/RELEASE-CHECKLIST.md).

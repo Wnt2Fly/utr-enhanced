@@ -10,6 +10,8 @@ The published installer has not had a fresh stock trial, commit, and removal rec
 
 Use a spare router. Keep physical access. Do not point this at a router you need for travel or work.
 
+Install questions go to [Q&A](https://github.com/Wnt2Fly/utr-enhanced/discussions/categories/q-a). Feature suggestions go to [Ideas](https://github.com/Wnt2Fly/utr-enhanced/discussions/categories/ideas). Bugs that you can already describe go to [Issues](https://github.com/Wnt2Fly/utr-enhanced/issues). Vulnerability reports follow [SECURITY.md](SECURITY.md).
+
 ## Will uninstall put the router back exactly?
 
 No. `./install.sh remove --confirm-remove` removes an install this archive created. It does not make the router identical to the moment before trial.
@@ -419,7 +421,7 @@ Use `./install.sh remove --confirm-remove` from the archive directory. Keep the 
 | Removal directory | Fixed `/tmp/utr90-removed` | A new `/tmp/utr90-removed.XXXXXX` each time |
 | Hardware lifecycle | Not recorded for this archive | One BZ.6.6.118 run of the corrected installer: removal, trial, commit with the backup still present, flash readback, and a monitored reboot |
 
-On that later run, native IPv4 and IPv6 firewall configuration matched the factory-reset baseline, seven native `ip6tables.*` entries stayed, both guards reported protected, and the listeners stayed on `127.0.0.1:8080` and `192.168.29.1:8443`. Enhanced started from cron. Browser authentication passed. Six steady-state IPv4 and IPv6 WAN management port tests passed. Warm and cold boots passed with zero observed successful WAN IPv6 SSH connections. The current Enhanced install, removal, reinstall, and flash persistence kept all native firewall entries. `REG-WAN-SSH-BOOT` stays open and was not reproduced on that hardware-tested configuration. Polling cannot exclude arbitrarily short windows. The current-tree statement is [docs/WAN-BOOT-SSH.md](docs/WAN-BOOT-SSH.md).
+On that later run, native IPv4 and IPv6 firewall configuration matched the factory-reset baseline, seven native `ip6tables.*` entries stayed, both guards reported protected, and the listeners stayed on `127.0.0.1:8080` and `192.168.29.1:8443`. Enhanced started from cron. Browser authentication passed. Six steady-state IPv4 and IPv6 WAN management port tests passed. Warm and cold boots passed with zero observed successful WAN IPv6 SSH connections. The current Enhanced install, removal, reinstall, and flash persistence kept all native firewall entries. `REG-WAN-SSH-BOOT` stays open and was not reproduced on that hardware-tested configuration. Polling cannot exclude short windows. The current-tree statement is [docs/WAN-BOOT-SSH.md](docs/WAN-BOOT-SSH.md).
 
 Those sentences describe `main`. They do not reclassify this published archive.
 

@@ -1,6 +1,6 @@
 # LAN SSH listen candidate
 
-This is an experimental candidate configuration for stock Dropbear on firmware `BZ.6.6.118`. It is not installed by this change. It was not run on a router. It is undeployed. `REG-WAN-SSH-BOOT` stays open. This candidate does not retire it. The current-tree statement is `docs/WAN-BOOT-SSH.md`.
+This is an experimental candidate configuration for stock Dropbear on firmware `BZ.6.6.118`. It is not installed by this change. It was not run on a router. It is undeployed. `REG-WAN-SSH-BOOT` is an open historical finding. Cause and attribution remain undetermined. No disclosure process is underway. This candidate does not retire it. The current-tree statement is `docs/WAN-BOOT-SSH.md`.
 
 `tools/ssh-lan-candidate.sh` reads a stock argument list and writes the same list with the port-22 listen set to `-p br-lan:22`. The interface name is fixed. `192.168.29.1` is not written. The stock Dropbear binary is not replaced and is not executed. No package is added.
 

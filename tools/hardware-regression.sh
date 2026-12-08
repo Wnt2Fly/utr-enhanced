@@ -6,12 +6,13 @@ cat << 'EOF'
 Hardware regression suite — this command does not run it and does not pass.
 
 REG-WAN-SSH-BOOT
-  Open. Firmware BZ.6.6.118, WAN interface ath5. First probe: 83 successful
-  WAN IPv6 SSH connections across 51.589 seconds. Second probe, on the build
-  with the LCD recovery helper: at least 40 connections across at least
-  54.506 seconds. That build had no pre-Dropbear control. The window remains
-  open. Procedure: docs/WAN-BOOT-SSH.md. Host file tools/test-boot-ssh93.py
-  does not close it.
+  Stays an open historical finding. Cause and attribution remain undetermined.
+  It was not reproduced on the current hardware-tested configuration.
+  Factory-reset stock firmware did not reproduce the exposure. This record
+  does not call it a stock-firmware vulnerability. No disclosure process is
+  underway. Polling cannot exclude short windows. Public note:
+  docs/WAN-BOOT-SSH.md. Host file tools/test-boot-ssh93.py does not close the
+  case.
 
 REG-SSH-LAN-CANDIDATE
   Open. Host generator only (tools/ssh-lan-candidate.sh). Not deployed.
@@ -22,7 +23,7 @@ REG-LCD-DUAL-KILL
   lcm-display and ulcmd were restored within four seconds, and continuous
   rendering restarted within ten seconds. Renderer-only kill, other signals,
   reboot, and a repeated suite were not run. This script does not close that
-  case or the WAN SSH window. Host file tools/test-lcd-recover40.py is not a
+  case or REG-WAN-SSH-BOOT. Host file tools/test-lcd-recover40.py is not a
   device result.
 
 Record a device run in the release notes. Do not treat this script as evidence.

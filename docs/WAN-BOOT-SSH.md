@@ -2,11 +2,13 @@
 
 Status: open historical finding. This page is the current-tree statement. Older commits are unchanged. This page is not a reproduction guide and not a measurement log.
 
-Historical WAN IPv6 SSH exposure was observed on an earlier development configuration where native IPv6 firewall configuration was missing. The cause and attribution are undetermined. A factory-reset of the development router did not reproduce it on a monitored warm reboot.
+Historical WAN IPv6 SSH exposure was observed on an earlier development configuration where native IPv6 firewall configuration was missing. Cause and attribution remain undetermined. Factory-reset stock firmware did not reproduce the exposure on a monitored warm reboot. This record does not call it a stock-firmware vulnerability. No disclosure process is underway.
 
-The current Enhanced install, removal, reinstall, and flash persistence kept all native firewall entries. Warm and cold boots passed with zero observed successful WAN IPv6 SSH connections. Six steady-state IPv4 and IPv6 WAN management port tests passed. Polling cannot exclude arbitrarily short windows. The finding stays open and was not reproduced on the current hardware-tested configuration.
+The current Enhanced install, removal, reinstall, and flash persistence kept all native firewall entries. Warm and cold boots passed with zero observed successful WAN IPv6 SSH connections. Six steady-state IPv4 and IPv6 WAN management port tests passed. Polling cannot exclude short windows. The finding stays open and was not reproduced on the current hardware-tested configuration.
 
 The LAN SSH candidate is experimental and undeployed. It does not close this finding.
+
+On firmware `BZ.6.6.118`, the runtime built from `36fa740` is the hardware record for the current installation. Browser authentication passed. Warm and cold boots had zero observed successful WAN IPv6 SSH connections. The finding was not reproduced on that hardware-tested configuration.
 
 ## What this tree installs
 
@@ -18,6 +20,6 @@ The first watchdog pass records `/tmp/utr93-boot-order` before the guard. `ssh22
 
 ## What this page does not claim
 
-A steady-state firewall check is not a continuous boot measurement. Polling cannot exclude arbitrarily short windows. `tools/test-boot-ssh93.py` checks the boot-order record in source. On the current tree that test still looks for older measurement text. This page does not restore that text, and this documentation change does not edit the test. A pass or a failure of that test is not a WAN connection.
+A steady-state firewall check is not a continuous boot measurement. Polling cannot exclude short windows. `tools/test-boot-ssh93.py` checks the boot-order record and that this page stays an open historical finding without a public reproduction. This documentation change does not edit that test. A pass is not a WAN connection.
 
 The LAN listen candidate in [SSH-LAN-CANDIDATE.md](SSH-LAN-CANDIDATE.md) is experimental and undeployed.

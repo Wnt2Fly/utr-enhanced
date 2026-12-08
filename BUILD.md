@@ -4,7 +4,7 @@ This page is how to compile the ARM programs from source and how to install a ru
 
 The published tag `v0.9.0-beta.2` is commit `1de943a`. Its release notes say both application executables were cross-compiled with `arm-linux-gnueabihf-gcc` 13.3.0 and `libc6-dev-armhf-cross` 2.39-0ubuntu8cross1, then reproduced from `utr-enhanced-beta2-source.tar.gz`. `utr-enhanced-beta2-third-party-source.tar.gz` is the glibc and GCC source named in `RELINK.md` inside the published runtime archive. That file is not in the git tag. Modified-library relinking was not exercised. This guide does not repeat that reproduction, and it does not claim a new byte-for-byte match.
 
-Installing the precompiled release is [INSTALL.md](INSTALL.md). Do not mix that archive's `install.sh` with a runtime built from a later git tree.
+Installing the precompiled release is [INSTALL.md](INSTALL.md). Do not mix that archive's `install.sh` with a runtime built from a later git tree. Questions about building or installing go to [Q&A](https://github.com/Wnt2Fly/utr-enhanced/discussions/categories/q-a). `REG-WAN-SSH-BOOT` stays an open historical finding in [docs/WAN-BOOT-SSH.md](docs/WAN-BOOT-SSH.md). Cause and attribution remain undetermined. No disclosure process is underway.
 
 ## Dependencies
 
