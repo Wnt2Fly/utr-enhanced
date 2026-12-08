@@ -25,6 +25,7 @@ This prerelease packages the corrected stock installer, the loopback `auth-secre
 
 - Stock commit no longer sends the on-disk `p2$` verifier as an HTTPS Basic password. It checks the dashboard on the router through the loopback secret. The browser password remains the private backup's `admin-password` file.
 - The legacy `UTR_V05` chain setup retries a busy xtables lock. `tools/test-v05-firewall.py` is a host simulation. It is not hardware-validated.
+- HMAC and PBKDF2 reject a message or salt longer than their fixed buffers and return a zero digest instead of writing past those buffers. A login password is still at most 100 bytes and the stored salt is still 16 bytes. Not run on a router.
 
 ### Security
 
