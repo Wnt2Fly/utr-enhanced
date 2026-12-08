@@ -2,11 +2,15 @@
 
 Status: open historical finding. This page is the current-tree statement. Older commits are unchanged. This page is not a reproduction guide and not a measurement log.
 
-Historical WAN IPv6 SSH exposure was observed on an earlier development configuration where native IPv6 firewall configuration was missing. Cause and attribution remain undetermined. Factory-reset stock firmware did not reproduce the exposure on a monitored warm reboot. This record does not call it a stock-firmware vulnerability. No disclosure process is underway.
+Historical WAN IPv6 SSH exposure was observed on an earlier development configuration where native IPv6 firewall configuration was missing. Cause and attribution remain undetermined. Factory-reset stock firmware did not reproduce the exposure on a monitored warm reboot. Factory-reset stock had all seven native IPv6 firewall entries. This record does not call it a stock-firmware vulnerability. No disclosure process is underway.
 
-The current Enhanced install, removal, reinstall, and flash persistence kept all native firewall entries. Warm and cold boots passed with zero observed successful WAN IPv6 SSH connections. Six steady-state IPv4 and IPv6 WAN management port tests passed. Polling cannot exclude short windows. The finding stays open and was not reproduced on the current hardware-tested configuration.
+The current Enhanced install, removal, reinstall, and flash persistence kept all native firewall entries. Independent flash readback matched. Warm and cold boots passed with zero observed successful WAN IPv6 SSH connections. The final monitored reboot passed. Six steady-state IPv4 and IPv6 WAN management port tests passed. Polling cannot exclude short windows, including an arbitrarily short one. The finding stays open and was not reproduced on the current hardware-tested configuration. The published Beta 3 tarball was not installed on hardware.
 
 The LAN SSH candidate is experimental and undeployed. It does not close this finding.
+
+## Native firewall and the Enhanced guard
+
+These are different layers. Native IPv6 firewall protection can already be operating before Enhanced starts. On the hardware record below, that native IPv6 WAN firewall was active before Enhanced started. The Enhanced guard is the later `UTR_RC3` pass. It starts when minute cron runs `service.sh`. Native Dropbear listened while the Enhanced guard was not running.
 
 On firmware `BZ.6.6.118`, the runtime built from `36fa740` is the hardware record for the current installation. Browser authentication passed. Warm and cold boots had zero observed successful WAN IPv6 SSH connections. The finding was not reproduced on that hardware-tested configuration.
 

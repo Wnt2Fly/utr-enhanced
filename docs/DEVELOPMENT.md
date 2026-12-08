@@ -6,6 +6,8 @@ Stock installation for a router owner is [INSTALL.md](../INSTALL.md). Compiling 
 
 `tools/utr-dev.sh setup` prepares the development host. `tools/utr-dev.sh all` runs API tests and a read-only Chromium pass. Reports stay outside git and are private.
 
+Some developer scripts write under `/mnt/d`. That path is not in the published archive, and `install.sh` does not use it. A later change may point `tools/utr-dev.sh` at the checkout.
+
 `tools/utr-dev.sh gallery` and `tools/utr-dev.sh crash` are opt-in tests for the development unit. `tools/utr-dev.sh display` runs the existing timed display test. None of these publish a release.
 
 `tools/reboot90.sh --confirm-reboot` is the development-unit reboot helper. It is not the stock install path. It sends `reboot` over SSH after its own checks.

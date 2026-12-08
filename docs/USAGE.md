@@ -12,6 +12,10 @@ Display Studio can mirror the panel and rotate custom screens. Continuous custom
 
 Do not use Save settings to flash during a trial. Commit and removal are installer commands, not dashboard buttons. See [INSTALL.md](../INSTALL.md).
 
+## What a signed-in admin can do
+
+Until the session ends, the signed-in browser can change the uplink, Wi-Fi, network settings, the VPN kill switch, flash, and the supported LCD actions. Those controls stay. A website you did not open on this router does not receive the session cookie.
+
 ## What stays in UniFi
 
 Native Teleport, WireGuard, and OpenVPN remain the VPN path. SSH enablement remains a UniFi device setting. This dashboard does not replace the UniFi app.

@@ -6,7 +6,7 @@ This is the standing model for UTR Enhanced. It is not a completed security audi
 
 The add-on runs beside stock firmware. It does not replace the kernel or the bootloader. It does write `/etc/persistent` and calls `cfgmtd`. The public install path is `install.sh` to `tools/stock90.sh`. Developer upgrades SSH in as root and patch live files. The runtime path is: browser, TLS gateway on `192.168.29.1:8443`, loopback HTTP on `127.0.0.1:8080`, root shell helpers, and a framebuffer renderer.
 
-Startup of the management guard is minute cron (`* * * * *`) launching `service.sh`. That is the earliest hook this tree installs. Native Dropbear is started by firmware init before that cron job.
+Startup of the management guard is minute cron (`* * * * *`) launching `service.sh`. That is the earliest hook this tree installs. Native Dropbear is started by firmware init before that cron job. Native firewall entries can already be active then. The Enhanced guard is a later pass, not that native firewall.
 
 ## Assets
 
@@ -23,7 +23,7 @@ Startup of the management guard is minute cron (`* * * * *`) launching `service.
 - WAN versus `br-lan` and `lo`. `UTR_RC3` returns `lo` and `br-lan`, then drops TCP 22, 8080, and 8443 on both IPv4 and IPv6. Forwarding, VPN, and IPv6 addressing are not part of that chain.
 - The TLS gateway versus the loopback backend. The backend trusts `X-UTR-Auth`. Any local process that can read `auth-secret` skips the login page.
 - The browser versus the device. The login page sends the existing Basic bearer. The stored verifier is not that bearer. Cookie `__Host-utr90` is `Secure`, `HttpOnly`, and `SameSite=Strict`.
-- This repository versus a published runtime tarball. Checksums and a reproducible build are release evidence. A green CI run is not that evidence.
+- This repository versus a published runtime tarball. A checksum is integrity of the downloaded bytes. It is not publisher authenticity. Two host rebuilds that match are reproducibility, not CI provenance. A green CI run is not that evidence.
 - The developer machine versus the router. Installer SSH is root. Host tests do not cross this boundary.
 
 ## Adversaries
@@ -90,7 +90,7 @@ Keep a LAN path and physical access. The installer-printed `rollback.sh` is not 
 
 ### REG-WAN-SSH-BOOT
 
-`REG-WAN-SSH-BOOT` is an open historical finding. Historical WAN IPv6 SSH exposure was observed on an earlier development configuration where native IPv6 firewall configuration was missing. Cause and attribution remain undetermined. Factory-reset stock firmware did not reproduce the exposure on a monitored warm reboot. This record does not call it a stock-firmware vulnerability. No disclosure process is underway. The current Enhanced install, removal, reinstall, and flash persistence kept all native firewall entries. Warm and cold boots passed with zero observed successful WAN IPv6 SSH connections. Six steady-state IPv4 and IPv6 WAN management port tests passed. Polling cannot exclude short windows. The finding was not reproduced on the current hardware-tested configuration. The LAN SSH candidate is experimental and undeployed. The current-tree statement is `docs/WAN-BOOT-SSH.md`. Older commits are unchanged.
+`REG-WAN-SSH-BOOT` is an open historical finding. Historical WAN IPv6 SSH exposure was observed on an earlier development configuration where native IPv6 firewall configuration was missing. Cause and attribution remain undetermined. Factory-reset stock firmware did not reproduce the exposure on a monitored warm reboot. This record does not call it a stock-firmware vulnerability. No disclosure process is underway. The current Enhanced install, removal, reinstall, and flash persistence kept all native firewall entries. Native firewall protection can already be operating while the Enhanced guard is not yet running. Warm and cold boots passed with zero observed successful WAN IPv6 SSH connections. Six steady-state IPv4 and IPv6 WAN management port tests passed. Polling cannot exclude short windows. The finding was not reproduced on the current hardware-tested configuration. The published Beta 3 tarball was not installed on hardware. The LAN SSH candidate is experimental and undeployed. The current-tree statement is `docs/WAN-BOOT-SSH.md`. Older commits are unchanged.
 
 This tree does not install `rc.prestart` or `rc.poststart`, and it does not write `sshd.*`. Those are startup facts. They are not a cause for the historical observation.
 
@@ -117,7 +117,7 @@ Commit `27e4b45` records one later 40-second test on `BZ.6.6.118`. Both custom p
 - The ARM gateway is built without a stack protector. Host ASan does not run it.
 - The login page CSP in `web/patch-gateway90.py` allows inline scripts. That file does not add a second dashboard CSP header.
 - The wireless helper still passes the uplink passphrase to the stock tool.
-- Rebuilding `authorized_keys` keeps a runtime key that was removed from the persistent list.
+- Rebuilding `authorized_keys` keeps a runtime key that was removed from the persistent list. Revoking a key means editing both the runtime file and the persistent file.
 - IPv6 route verification on the development router is outstanding.
 - One development device is the hardware baseline. It does not establish compatibility with other devices.
 

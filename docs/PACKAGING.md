@@ -4,7 +4,7 @@ The current published archive and the superseded Beta 2 archive are not intercha
 
 ## Published runtime
 
-Tag `v0.9.0-beta.3` publishes `utr-enhanced-beta3.tar.gz`. After extract, the install root contains `install.sh`, `tools/stock90.sh`, `tools/stock-config90.py`, `tools/runtime-manifest.py`, `tools/storage-budget.sh`, `runtime/` (including `v05/lcd-recover40.sh`), `licenses/`, `LICENSE`, and a short `README.md`. `runtime/SHA256SUMS` lists `service.sh` and the `v05` files shipped in that archive, including `lcd-recover40.sh`. This release does not include `RELINK.md` or a separate source tarball.
+Tag `v0.9.0-beta.3` publishes `utr-enhanced-beta3.tar.gz`. After extract, the install root contains `install.sh`, `tools/stock90.sh`, `tools/stock-config90.py`, `tools/runtime-manifest.py`, `tools/storage-budget.sh`, `runtime/` (including `v05/lcd-recover40.sh`), `licenses/`, `LICENSE`, `RELINK.md`, and a short `README.md`. `runtime/SHA256SUMS` lists `service.sh` and the `v05` files shipped in that archive, including `lcd-recover40.sh`. This release includes `RELINK.md`. It does not include a separate source tarball. The release checksum is integrity of those bytes. It is not publisher authenticity. Two host rebuilds that match are reproducibility, not CI provenance.
 
 Outer checksums are in the release `SHA256SUMS`. Install steps are [INSTALL.md](../INSTALL.md). The archive was not run on a router.
 
