@@ -1,8 +1,10 @@
 # Build UTR Enhanced yourself
 
-This page is how to compile the ARM programs from source and how to install a runtime directory you built, without using the precompiled binaries in the published `utr-enhanced-beta2.tar.gz`.
+This page is how to compile the ARM programs from source and how to install a runtime directory you built, without using the precompiled binaries in `utr-enhanced-beta3.tar.gz`.
 
-The published tag `v0.9.0-beta.2` is commit `1de943a`. Its release notes say both application executables were cross-compiled with `arm-linux-gnueabihf-gcc` 13.3.0 and `libc6-dev-armhf-cross` 2.39-0ubuntu8cross1, then reproduced from `utr-enhanced-beta2-source.tar.gz`. `utr-enhanced-beta2-third-party-source.tar.gz` is the glibc and GCC source named in `RELINK.md` inside the published runtime archive. That file is not in the git tag. Modified-library relinking was not exercised. This guide does not repeat that reproduction, and it does not claim a new byte-for-byte match.
+The published tag `v0.9.0-beta.3` is built from this git tree with `./web/build-host.sh`, `gcc-arm-linux-gnueabihf`, and the `zopfli` module. That archive was not run on a router. It does not include a separate source tarball or `RELINK.md`.
+
+The older tag `v0.9.0-beta.2` is commit `1de943a`. Its release notes say both application executables were cross-compiled with `arm-linux-gnueabihf-gcc` 13.3.0 and `libc6-dev-armhf-cross` 2.39-0ubuntu8cross1, then reproduced from `utr-enhanced-beta2-source.tar.gz`. `utr-enhanced-beta2-third-party-source.tar.gz` is the glibc and GCC source named in `RELINK.md` inside that older runtime archive. That file is not in the git tag. Modified-library relinking was not exercised. This guide does not repeat that reproduction, and it does not claim a new byte-for-byte match with Beta 2.
 
 Installing the precompiled release is [INSTALL.md](INSTALL.md). Do not mix that archive's `install.sh` with a runtime built from a later git tree. Questions about building or installing go to [Q&A](https://github.com/Wnt2Fly/utr-enhanced/discussions/categories/q-a). `REG-WAN-SSH-BOOT` stays an open historical finding in [docs/WAN-BOOT-SSH.md](docs/WAN-BOOT-SSH.md). Cause and attribution remain undetermined. No disclosure process is underway.
 
@@ -51,9 +53,9 @@ It also writes the replayed shell scripts into `build/host/`: `status.sh`, `acti
 
 `web/gateway.c` includes `auth.h`, and `auth.h` is gitignored. The host build rewrites the gateway so it reads `/etc/persistent/utr-enhanced/v05/auth-token` at runtime. You do not create `auth.h` for this script.
 
-## Published source archive
+## Beta 2 source archive
 
-The release file `utr-enhanced-beta2-source.tar.gz` contains generated C and headers plus `build.sh`. It is not a copy of this repository. `RELINK.md` in the runtime archive says to extract it and run `bash build.sh` with the matching ARM compiler. `build.sh` produces `utr-web`, `utr-web.gz`, `utr-gateway-lan`, and `gateway-stub.so`. It does not produce the shell scripts, `service.sh`, or `lcd-recover40.sh`.
+The older release file `utr-enhanced-beta2-source.tar.gz` contains generated C and headers plus `build.sh`. It is not a copy of this repository. `RELINK.md` in the Beta 2 runtime archive says to extract it and run `bash build.sh` with the matching ARM compiler. `build.sh` produces `utr-web`, `utr-web.gz`, `utr-gateway-lan`, and `gateway-stub.so`. It does not produce the shell scripts, `service.sh`, or `lcd-recover40.sh`. Beta 3 does not publish that source archive.
 
 Checksum from the published `SHA256SUMS`:
 
@@ -77,7 +79,7 @@ The third-party archive was not extracted for this documentation. Relinking step
 
 `tools/runtime-manifest.py` prints SHA-256 lines for `service.sh` and every file in `v05/`. `tools/stock90.sh` runs it from a staged copy and compares the output with `SHA256SUMS` in the runtime directory. A mismatch stops the trial with `Manifest mismatch`.
 
-The published runtime manifest lists `service.sh` and the `v05` scripts and binaries that were in that archive. It does not list `lcd-recover40.sh`, because that file is not in the published archive. A bundle for **this git tree's** installer must include `lcd-recover40.sh`, so its manifest will not match the published `runtime/SHA256SUMS`. Generate a new manifest. Do not copy the published one over a different tree.
+The Beta 3 runtime manifest lists `service.sh` and the `v05` files in that archive, including `lcd-recover40.sh`. The superseded Beta 2 manifest does not list `lcd-recover40.sh`. Do not copy a Beta 2 manifest over a Beta 3 tree. Generate a new manifest for any tree you build yourself.
 
 ## Runtime directory for the git-tree installer
 

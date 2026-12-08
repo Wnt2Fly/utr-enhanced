@@ -1,6 +1,12 @@
 # Changelog
 
-User-facing notes. The published prerelease is 0.9.0-beta.2. Anything under Unreleased is on `main` and is not in that GitHub release. Merging to `main` does not publish a release.
+User-facing notes. The published prerelease is 0.9.0-beta.3. The notes under Unreleased are included in that prerelease. Merging to `main` does not publish a release.
+
+## 0.9.0-beta.3
+
+Tag `v0.9.0-beta.3`. GitHub release: UTR Enhanced 0.9 Public Beta 3. The dashboard, About card, and login footer say 0.9 Beta 3. The stock installer banner says 0.9 Public Beta 3.
+
+This prerelease packages the corrected stock installer, the loopback `auth-secret` commit check, `lcd-recover40.sh`, unique removal directories, the 400,000-byte storage budget, and the documentation in this tree. It supersedes `v0.9.0-beta.2`. The Beta 3 archive was not run on a router. The hardware record below is the earlier corrected-installer run on BZ.6.6.118, not a new physical run of this archive.
 
 ## Unreleased
 
@@ -25,7 +31,7 @@ User-facing notes. The published prerelease is 0.9.0-beta.2. Anything under Unre
 
 On firmware BZ.6.6.118, one corrected-installer lifecycle was hardware-validated as fixed on this run for the removal-backup defect: removal, a fresh trial, and commit with the earlier backup still present, without archiving a directory by hand. An independent flash readback passed. Native IPv4 and IPv6 firewall configuration matched the factory-reset baseline. All seven native `ip6tables.*` entries stayed. A monitored reboot started Enhanced automatically. Both guards reported protected. HTTP stayed on `127.0.0.1:8080` and HTTPS stayed on `192.168.29.1:8443`. Browser authentication passed. Those results are the hardware record above. They do not close `REG-WAN-SSH-BOOT`.
 
-The published v0.9.0-beta.2 archive is an earlier installer. Its commit path can still stop with `Bad token format`. That archive was not the hardware run above.
+`v0.9.0-beta.2` remains published and is superseded. Its commit path can still stop with `Bad token format`. That archive was not the hardware run above. The Beta 3 archive was not a new run of that record.
 
 ## Unreleased — Release engineering
 

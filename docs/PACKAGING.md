@@ -1,14 +1,16 @@
 # Packaging
 
-Two packages exist. They are not interchangeable.
+The current published archive and the superseded Beta 2 archive are not interchangeable. A host build is a third directory. Do not mix them.
 
 ## Published runtime
 
-Tag `v0.9.0-beta.2` publishes `utr-enhanced-beta2.tar.gz`. After extract, the install root contains `install.sh`, `tools/stock90.sh`, `tools/stock-config90.py`, `tools/runtime-manifest.py`, `runtime/`, `licenses/`, and `RELINK.md`. `runtime/SHA256SUMS` lists `service.sh` and the `v05` files shipped in that archive. It does not list `lcd-recover40.sh`.
+Tag `v0.9.0-beta.3` publishes `utr-enhanced-beta3.tar.gz`. After extract, the install root contains `install.sh`, `tools/stock90.sh`, `tools/stock-config90.py`, `tools/runtime-manifest.py`, `tools/storage-budget.sh`, `runtime/` (including `v05/lcd-recover40.sh`), `licenses/`, `LICENSE`, and a short `README.md`. `runtime/SHA256SUMS` lists `service.sh` and the `v05` files shipped in that archive, including `lcd-recover40.sh`. This release does not include `RELINK.md` or a separate source tarball.
 
-Outer checksums are in the release `SHA256SUMS`. Install steps are [INSTALL.md](../INSTALL.md).
+Outer checksums are in the release `SHA256SUMS`. Install steps are [INSTALL.md](../INSTALL.md). The archive was not run on a router.
 
-The published stock installer compares a manifest it computes with `tools/runtime-manifest.py` to `runtime/SHA256SUMS`. The storage line it prints uses a 350,000-byte ceiling.
+The stock installer compares a manifest it computes with `tools/runtime-manifest.py` to `runtime/SHA256SUMS`. The storage line uses a 400,000-byte budget and a 20,000-byte reserve.
+
+Tag `v0.9.0-beta.2` still publishes `utr-enhanced-beta2.tar.gz`. That older archive has no `lcd-recover40.sh`, no `tools/storage-budget.sh`, and a 350,000-byte storage line. It also contains `RELINK.md`. Leave its assets in place. Do not use it for a new install.
 
 ## Git-tree runtime
 
@@ -18,4 +20,4 @@ The published stock installer compares a manifest it computes with `tools/runtim
 
 `tools/release90.sh` copies an allowlisted set of application files from an already installed development router. The default output is `~/utr-release-artifacts/utr-90-runtime`, and it refuses to overwrite. It does not export settings, passwords, certificates, or native firmware. It checks that `status.sh` contains `@@ tunnel80` and that firmware is BZ.6.6.118. It is a private export, not the published release, and it needs the SSH alias `utr`.
 
-Do not publish a new GitHub release from either path. Merging to `main` does not publish a release. The existing release `v0.9.0-beta.2` stays as published.
+Merging to `main` does not publish a release. Do not overwrite the assets of `v0.9.0-beta.2` or `v0.9.0-beta.3`. `tools/release90.sh` is not how the Beta 3 archive is built.

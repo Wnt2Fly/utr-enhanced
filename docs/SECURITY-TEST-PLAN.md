@@ -34,7 +34,7 @@ Do not delete or loosen an existing assertion to land the change.
 | Malformed inputs | Session, loopback, and the HTTP fuzzer. | A hostile client against the TLS listener. |
 | Resource exhaustion | Login lockout in the session test. Fuzzer RSS and timeout caps. | Flash-full and CPU behavior on the device. |
 | Process crashes | `tools/test-lcd-recover40.py`, `tools/test-watchdog90.py`. | The uncovered LCD scenarios below. One simultaneous SIGKILL run is already recorded. |
-| Persistent storage | `tools/test-save90.py`, `tools/test-cred90.py`, and `tools/test-storage-budget.py`. The budget test is simulated: a staged archive, an over-budget rejection, and a missing recovery file. | The corrected stock installer on `main` had an independent `cfgmtd` readback on one BZ.6.6.118 router. The 400,000-byte budget is an application cap, not a flash write of a larger image. The published `v0.9.0-beta.2` archive is an earlier installer. |
+| Persistent storage | `tools/test-save90.py`, `tools/test-cred90.py`, and `tools/test-storage-budget.py`. The budget test is simulated: a staged archive, an over-budget rejection, and a missing recovery file. | The corrected stock installer on `main` had an independent `cfgmtd` readback on one BZ.6.6.118 router. The 400,000-byte budget is an application cap, not a flash write of a larger image. `v0.9.0-beta.3` packages that installer and was not a new physical run. The published `v0.9.0-beta.2` archive is an earlier installer. |
 | Recovery | Rollback text and watchdog restart tests. | Trial failure, owned removal, and reboot on a spare router. |
 
 ## CI commands
@@ -152,7 +152,7 @@ These are required before a downloadable release and are also absent from CI.
 
 Status: physical results recorded on the development router, firmware `BZ.6.6.118`. They are not the host simulation. Historical WAN IPv6 SSH exposure was observed on an earlier development configuration where native IPv6 firewall configuration was missing. Cause and attribution remain undetermined. These results did not reproduce it. `REG-WAN-SSH-BOOT` stays open. Polling cannot exclude short windows.
 
-The bundle was the earlier RC4 dashboard runtime plus `lcd-recover40.sh`. The service started. `verify_web` then failed because that page still contained `9.0 release candidate RC4`. The check still requires `0.9 Beta 2`.
+The bundle was the earlier RC4 dashboard runtime plus `lcd-recover40.sh`. The service started. `verify_web` then failed because that page still contained `9.0 release candidate RC4`. The check still requires `0.9 Beta 3`.
 
 Recorded before that failure: certificate-verified HTTPS returned 303 when unauthenticated, authenticated HTTPS returned 200, both firewall guards exited 0, native IPv4 and IPv6 configuration entries were unchanged, all seven native `ip6tables.*` entries were still present, and native and Enhanced firewall rules were both present.
 
