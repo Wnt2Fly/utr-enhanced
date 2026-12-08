@@ -187,7 +187,9 @@ jobs:
           mkdir -p "$full/persistent/utr-enhanced/v05"
           cp "$RT/service.sh" "$full/persistent/utr-enhanced/service.sh"
           cp "$RT/service.sh" "$full/persistent/utr-enhanced/v05/service.sh"
-          cp "$RT/v05/." "$full/persistent/utr-enhanced/v05/"
+          for f in "$RT/v05/"*; do
+            cp "$f" "$full/persistent/utr-enhanced/v05/"
+          done
           # Placeholders for the size check only. They are not copied into the archive.
           printf '%s\n' 'p2$abababababababababababababababab$cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd' \
             > "$full/persistent/utr-enhanced/v05/auth-token"
