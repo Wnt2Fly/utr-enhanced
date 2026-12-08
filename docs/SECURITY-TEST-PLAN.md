@@ -8,7 +8,7 @@ Read `THREAT-MODEL.md` for the assets and the boundaries, and `docs/RELEASE-CHEC
 
 | Level | Examples | Not this level |
 |---|---|---|
-| Source-level | `tools/test-boot-ssh93.py` reads the guard, the cron schedule, and the changelog and fails if the boot window is described as closed. | A probe of `ath5`. |
+| Source-level | `tools/test-boot-ssh93.py` reads the guard, the cron schedule, and the changelog and fails if `REG-WAN-SSH-BOOT` is described as closed or if public text grows a reproduction. | A WAN boot probe. Reproduction steps are not in this repository. |
 | Simulated | `tools/test-guard93.py` and `tools/test-v05-firewall.py` drive a fake `iptables`. `tools/test-session90.py` and `tools/test-loop90.py` compile the parsers on the host. The fuzzer sends malformed requests to those parsers. | The router's `ip6tables`. |
 | Physical hardware | A named router, firmware, interface, and log. | CI on `ubuntu-24.04`. |
 
@@ -29,7 +29,7 @@ Do not delete or loosen an existing assertion to land the change.
 | Privilege separation | Source review of the root service and the uninstrumented gateway link. | Not covered by host ASan. |
 | Credential exposure | Mode `0600` checks in `tools/test-cred90.py` and `tools/test-keys90.py`. | Backup files and the stock wireless argument list on the device. |
 | IPv4 and IPv6 | Guard tests apply both `iptables` and `ip6tables` names against a mock. | Upstream probes of both families. |
-| Startup ordering | `tools/test-boot-ssh93.py` checks the minute cron and the `ssh22` record. | The boot probe in `docs/WAN-BOOT-SSH.md`. |
+| Startup ordering | `tools/test-boot-ssh93.py` checks the minute cron and the `ssh22` record. | `REG-WAN-SSH-BOOT` on hardware. Reproduction steps are not in this repository. |
 | Concurrent operations | Watchdog, xtables lock, and LCD flock tests. | Two administrators at once on the device. |
 | Malformed inputs | Session, loopback, and the HTTP fuzzer. | A hostile client against the TLS listener. |
 | Resource exhaustion | Login lockout in the session test. Fuzzer RSS and timeout caps. | Flash-full and CPU behavior on the device. |
@@ -102,27 +102,13 @@ The job uses `-max_len=8192`, `-max_total_time=20`, and `-timeout=10`. Seeds are
 
 Status: open. Not a fix. Not hardware-validated as closed.
 
-Confirmed on the development router, firmware `BZ.6.6.118`, WAN interface `ath5`, WAN IPv6 `fd1a:9826:66d0:bfe2:8eed:e1ff:fe6e:4666`:
+This case is a possible stock-firmware WAN SSH exposure during boot. It is under responsible disclosure. It is not a resolved UTR Enhanced bug. `REG-WAN-SSH-BOOT` stays open. IPv4 boot exposure is not proven closed. The public note is `docs/WAN-BOOT-SSH.md`. It is not a reproduction guide. Polling does not prove there is no arbitrarily short window.
 
-- First successful WAN SSH: 21:08:10.531
-- Last successful WAN SSH: 21:09:02.120
-- 83 successful WAN SSH connections
-- Exposure window: 51.589 seconds
-- No successful connections to 8080 or 8443 during that window
-- A separate IPv4 sample of 723 probes and zero successes is not proof of zero IPv4 boot exposure
+The steady-state `UTR_RC3` guard is a separate UTR Enhanced control. A steady-state check does not close this case. The LAN-listen candidate does not close it.
 
-Second physical run, same router, firmware, interface, and WAN IPv6 address. The installed build had the LCD recovery helper and the Public Beta 2 labels, and no pre-Dropbear control:
+Source-level check: `python3 tools/test-boot-ssh93.py`. It fails if the public tree describes the case as closed or if public text grows a reproduction, and it simulates the `ssh22` order record. It does not connect to a WAN address. A pass is not a closed case.
 
-- First successful WAN IPv6 SSH: 21:33:47.458
-- Latest successful WAN IPv6 SSH: 21:34:41.964
-- At least 40 successful TCP connections
-- Exposure at least 54.506 seconds
-- No observed IPv4 management exposure in that run
-- No WAN connections to 8080 or 8443
-
-Source-level check: `python3 tools/test-boot-ssh93.py`. It fails if the changelog or `docs/WAN-BOOT-SSH.md` drops either measurement, and it simulates the `ssh22` order record. It does not connect to a WAN address. A pass is not a closed window.
-
-Physical retest: follow `docs/WAN-BOOT-SSH.md` from a host upstream of the WAN interface. A claim that the window is closed requires zero successful TCP connections to port 22 on the WAN IPv6 address for the whole boot, including before `/tmp/utr93-boot-order` exists, on both a cold power cycle and a software reboot, plus the same continuous IPv4 probe. `ssh22=yes` means that boot did not close the pre-Dropbear window. Steady-state `tools/wan93.ps1` does not measure it.
+Hardware evidence for this case is not published here. Steady-state `tools/wan93.ps1` does not measure boot.
 
 ### REG-SSH-LAN-CANDIDATE
 

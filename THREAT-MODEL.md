@@ -92,30 +92,11 @@ Keep a LAN path and physical access. The installer-printed `rollback.sh` is not 
 
 Status: open. This is not a fix, and it is not hardware-validated as a fix.
 
-On `BZ.6.6.118`, WAN interface `ath5`, WAN IPv6 `fd1a:9826:66d0:bfe2:8eed:e1ff:fe6e:4666`:
-
-| Observation | Value |
-|---|---|
-| First successful WAN SSH | 21:08:10.531 |
-| Last successful WAN SSH | 21:09:02.120 |
-| Successful WAN SSH connections | 83 |
-| Exposure window | 51.589 seconds |
-| Successful connections to 8080 or 8443 | none |
-
-An earlier sampled IPv4 reboot monitor recorded 723 probes and zero successful connections. That sample is not proof of zero IPv4 boot exposure. Commit `9dc571f` records the limitation. The procedure for any future claim is `docs/WAN-BOOT-SSH.md`.
+`REG-WAN-SSH-BOOT` stays open. A possible stock-firmware WAN SSH exposure during boot is under responsible disclosure. It is not a resolved UTR Enhanced bug. On `BZ.6.6.118`, native WAN IPv6 SSH was accepted before the management guard. IPv4 boot exposure is not proven closed. Commit `9dc571f` records the limitation. The public note is `docs/WAN-BOOT-SSH.md`. It is not a reproduction guide.
 
 A second dual-stack reboot failed the same way. The installed build included the LCD recovery helper and the Public Beta 2 labels. It had no pre-Dropbear control. `9dc571f` only adds a marker inside the minute-cron loop, and that marker was not assumed to be deployed. No supported `sshd.*` listen address, `rc.prestart`, or `rc.poststart` hook is present for this firmware. The disclosure to Ubiquiti is warranted and was not sent.
 
-| Observation | Value |
-|---|---|
-| First successful WAN IPv6 SSH | 21:33:47.458 |
-| Latest successful WAN IPv6 SSH | 21:34:41.964 |
-| Successful WAN IPv6 SSH connections | at least 40 |
-| Exposure | at least 54.506 seconds |
-| Observed IPv4 management exposure | none in this run |
-| WAN connections to 8080 or 8443 | none |
-
-Status remains open. A post-boot firewall check is not a resolution.
+Status remains open. A post-boot firewall check is not a resolution. Polling does not prove there is no arbitrarily short window.
 
 ### Simultaneous LCD renderer and guard termination
 
