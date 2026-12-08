@@ -10,6 +10,79 @@ The published installer has not had a fresh stock trial, commit, and removal rec
 
 Use a spare router. Keep physical access. Do not point this at a router you need for travel or work.
 
+## Will uninstall put the router back exactly?
+
+No. `./install.sh remove --confirm-remove` removes an install this archive created. It does not make the router identical to the moment before trial.
+
+Enhanced does not replace stock Ubiquiti firmware. The installer checks that `/etc/version` is `BZ.6.6.118`. It does not write a firmware image.
+
+**Host**, from the extracted archive directory:
+
+```bash
+./install.sh remove --confirm-remove
+```
+
+The command refuses an install this stock installer does not own. Success ends with:
+
+```text
+PASS listeners removed. Native configuration changes explicitly made during usage are not reverted. Reboot to reset runtime driver settings.
+```
+
+If the trial was never saved to flash, the script also prints:
+
+```text
+Trial removed; flash readback checked.
+```
+
+What that command removes:
+
+- The Enhanced directory, after moving it to `/tmp/utr90-removed` on the router. A second removal refuses to run while that path exists. The later installer on `main` uses a new `/tmp/utr90-removed.XXXXXX` directory instead. This archive does not.
+- The Enhanced service and the dashboard listeners. The script then requires that nothing is listening on ports 8443 or 8080.
+- The startup job this installer added at commit, and the saved cron status from before that job. Other lines in the router's configuration file stay.
+- Its firewall rules, on both IPv4 and IPv6, when those rules still match what Enhanced installed. If they do not match, removal stops.
+
+What it leaves in place:
+
+- Settings you changed while using Enhanced, including Save settings to flash and changes from the UniFi app. The success line says those native changes are not reverted.
+- Files outside the Enhanced directory, including SSH keys already on the router. Removal does not copy the pre-trial files back over them.
+- Stock firmware. Nothing in this command replaces it or restores a different firmware.
+
+Reboot, which this command does not do for you, clears temporary runtime driver settings that were not saved. It does not restore the pre-install configuration. After you restart the router, repeat the check below.
+
+The private backup is created at trial, on your computer, before the Enhanced directory is created. The directory is mode `0700`:
+
+```text
+~/utr-private-backups/stock90-YYYYMMDD-HHMMSS-PID/
+```
+
+| File | What it is |
+|---|---|
+| `system.cfg` | The router's `/tmp/system.cfg` at the start of trial. |
+| `persistent.tar.gz` | A gzip archive of `/etc/persistent` at the start of trial. The script checks that the gzip file is intact. |
+| `admin-password` | The dashboard password generated during trial. It is not a previous router password. |
+| `utr.crt` | The certificate generated during trial. |
+
+The installer has no command that copies `system.cfg` and `persistent.tar.gz` back onto the router. That copy-back is not a verified restore. If the flash write during removal fails, this archive puts the Enhanced directory back and restores the configuration file it was about to write. It does not apply the private backup. A later installer on `main` also starts the service again after that failure. Neither path has been validated as an exact return to the pre-install router.
+
+Factory reset is the router's own reset. This installer does not run it. Factory reset removes the router's existing configuration, not only Enhanced. Use it when you intend to erase that configuration. It is not the next step after a normal uninstall.
+
+**Host**, after the success line. This is the same directory and listener check the installer just made:
+
+```bash
+ssh -o BatchMode=yes utr 'test ! -e /etc/persistent/utr-enhanced; echo dir:$?; netstat -lnt | grep -E ":(8443|8080)[[:space:]]" || echo listeners-clear'
+```
+
+Expected output:
+
+```text
+dir:0
+listeners-clear
+```
+
+`dir:0` means the Enhanced directory is gone. `listeners-clear` means ports 8443 and 8080 are not listening. Opening `https://192.168.29.1:8443/` in a browser should not load the dashboard. If that page loads, removal did not finish.
+
+This archive's removal has not had its own hardware run. A later installer on `main` completed removal once on firmware `BZ.6.6.118`. That run is not a test that the router matched the private backup.
+
 ## 1. Supported hardware and firmware
 
 | Check | Required |
@@ -326,22 +399,7 @@ Listeners the service is supposed to bind are HTTP on `127.0.0.1:8080` and HTTPS
 
 ## 18. Removal and a failed install
 
-Removal applies only to an install created by this stock installer (`stock90-owner` contains `utr-stock-candidate-1`). It does not remove an older developer install. It does not factory-reset the router. Settings you changed in the dashboard or in UniFi are not put back. Reboot after removal if you need runtime driver settings cleared. The script says that itself.
-
-**Host:**
-
-```bash
-./install.sh remove --confirm-remove
-```
-
-For a trial that was never committed, success includes:
-
-```text
-Trial removed; flash readback checked.
-PASS listeners removed. Native configuration changes explicitly made during usage are not reverted. Reboot to reset runtime driver settings.
-```
-
-For a committed install, the closing line is the `PASS listeners removed` line. The published script moves the application directory to the fixed path `/tmp/utr90-removed`. A second removal refuses to run while that path exists. Files can remain on the router until reboot.
+The uninstall command, the success lines, and the checks afterward are in [Will uninstall put the router back exactly?](#will-uninstall-put-the-router-back-exactly).
 
 If trial fails after it has created the application directory, the script prints:
 

@@ -60,6 +60,34 @@ It is not OpenWrt, a firmware image, a UniFi controller, or a VPN service. Nativ
 
 Day-to-day use of the pages is [docs/USAGE.md](docs/USAGE.md). Supported hardware and hosts are [docs/COMPATIBILITY.md](docs/COMPATIBILITY.md).
 
+## If I uninstall, is the router exactly as it was?
+
+No. Uninstall removes UTR Enhanced. It does not return every router setting to the moment before installation.
+
+From the directory where you ran the installer, on your computer:
+
+```bash
+./install.sh remove --confirm-remove
+```
+
+Success ends with:
+
+```text
+PASS listeners removed. Native configuration changes explicitly made during usage are not reverted. Reboot to reset runtime driver settings.
+```
+
+A trial that was never saved to flash also prints `Trial removed; flash readback checked.`
+
+Uninstall removes the Enhanced files, its service, the startup job this installer added, the dashboard listeners, and its firewall rules. It does not replace stock Ubiquiti firmware, and it does not put that firmware back, because the firmware was never replaced.
+
+Settings you changed while Enhanced was in use stay. That includes Save settings to flash and changes made in the UniFi app. Reboot clears temporary driver settings that were not saved. It does not restore the earlier configuration.
+
+Trial saved a private copy on your computer, under `~/utr-private-backups/`. The folder holds `system.cfg` and `persistent.tar.gz` from the moment trial started, plus the generated `admin-password` and `utr.crt`. The installer never copies that folder back onto the router. There is no verified restore command that makes the router match it.
+
+Factory reset is the router's own reset, not this command. It removes the router's existing configuration. Use it only when that is what you want.
+
+The checks after uninstall are in [INSTALL.md](INSTALL.md#will-uninstall-put-the-router-back-exactly).
+
 ## Install
 
 The current install guide is [INSTALL.md](INSTALL.md). It covers SSH, the published archive, checksums, trial, the generated admin password, certificate checks, commit, reboot, and removal.
