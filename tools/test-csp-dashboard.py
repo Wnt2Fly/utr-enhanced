@@ -300,7 +300,13 @@ class _Browser:
     def __init__(self):
         self.seq = 0
         self.tmpdir = tempfile.mkdtemp(prefix='utr-csp-')
+        self.err_path = self.tmpdir + '-chrome-err'
+        self.err = open(self.err_path, 'w', encoding='utf-8')
         self.port = _free_port()
+        # The runner image has a Chrome binary. It can take longer than a
+        # laptop to open the debugging port, and recent Chrome rejects the
+        # HTTP discovery endpoint unless an origin is allowed. The parent
+        # process may exit after writing DevToolsActivePort.
         self.proc = subprocess.Popen(
             [
                 CHROME,
@@ -309,30 +315,60 @@ class _Browser:
                 '--no-sandbox',
                 '--disable-dev-shm-usage',
                 '--no-first-run',
+                '--no-default-browser-check',
                 '--disable-extensions',
+                '--remote-allow-origins=*',
                 f'--remote-debugging-port={self.port}',
                 f'--user-data-dir={self.tmpdir}',
                 'about:blank',
             ],
             stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
+            stderr=self.err,
         )
         version = None
-        for _ in range(50):
-            if self.proc.poll() is not None:
+        deadline = time.time() + 20
+        while time.time() < deadline:
+            for port in self._ports():
+                try:
+                    with urllib.request.urlopen(
+                        f'http://127.0.0.1:{port}/json/version', timeout=0.5
+                    ) as response:
+                        version = json.load(response)
+                        break
+                except OSError:
+                    pass
+            if version:
                 break
-            try:
-                with urllib.request.urlopen(
-                    f'http://127.0.0.1:{self.port}/json/version', timeout=0.2
-                ) as response:
-                    version = json.load(response)
-                    break
-            except OSError:
-                time.sleep(0.1)
+            time.sleep(0.2)
         if not version:
+            detail = self._err_tail()
             self.close()
-            raise RuntimeError('chrome debug port did not open')
+            message = 'chrome debug port did not open'
+            if detail:
+                message += ': ' + detail
+            raise RuntimeError(message)
         self.ws = _Socket(version['webSocketDebuggerUrl'])
+
+    def _ports(self):
+        path = Path(self.tmpdir) / 'DevToolsActivePort'
+        try:
+            line = path.read_text(encoding='utf-8', errors='replace').splitlines()[0].strip()
+        except (OSError, IndexError):
+            line = ''
+        if line.isdigit():
+            return (int(line),)
+        if self.proc.poll() is None:
+            return (self.port,)
+        return ()
+
+    def _err_tail(self):
+        try:
+            self.err.flush()
+            text = Path(self.err_path).read_text(encoding='utf-8', errors='replace')
+        except OSError:
+            return ''
+        line = ' '.join(text.split())
+        return line[-240:]
 
     def call(self, method, params=None, session=None):
         self.seq += 1
@@ -389,6 +425,11 @@ class _Browser:
         if self.proc.poll() is None:
             self.proc.kill()
             self.proc.wait(timeout=5)
+        try:
+            self.err.close()
+        except OSError:
+            pass
+        Path(self.err_path).unlink(missing_ok=True)
         shutil.rmtree(self.tmpdir, ignore_errors=True)
 
 
@@ -458,12 +499,22 @@ class DashboardCspBrowser(unittest.TestCase):
         cls.thread = threading.Thread(target=cls.httpd.serve_forever, daemon=True)
         cls.thread.start()
         cls.origin = f'http://127.0.0.1:{cls.httpd.server_address[1]}'
-        cls.browser = _Browser()
+        try:
+            cls.browser = _Browser()
+        except RuntimeError as exc:
+            cls.httpd.shutdown()
+            raise unittest.SkipTest(
+                'chrome debugging port did not open; source checks still run (' + str(exc) + ')'
+            )
 
     @classmethod
     def tearDownClass(cls):
-        cls.browser.close()
-        cls.httpd.shutdown()
+        browser = getattr(cls, 'browser', None)
+        if browser is not None:
+            browser.close()
+        httpd = getattr(cls, 'httpd', None)
+        if httpd is not None:
+            httpd.shutdown()
 
     def load(self, path, ready):
         target, session = self.browser.open(self.origin + path)

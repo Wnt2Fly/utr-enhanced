@@ -166,7 +166,7 @@ Host evidence, not a device result:
 - Negative: a changed script, stylesheet, or style attribute is absent from the policy. An added inline script does not run when Chrome is installed.
 - Failure-mode: the document header is a complete literal. The shared 512-byte `header()` buffer is not used for this response, because that buffer would cut the header off. A script hash that does not match does not run the inline script.
 
-The sign-in page still allows `'unsafe-inline'` and was not part of this change. GitHub Actions does not install Chrome, so the browser portion does not run there.
+The sign-in page still allows `'unsafe-inline'` and was not part of this change. The browser class runs when Chrome opens a debugging port. A binary that does not open that port skips the class. The source checks still run.
 
 ## Release hardware that is not a regression case
 
