@@ -7,9 +7,13 @@
 # out. Neither mode is a hardware result by itself.
 #
 # HTTPS stays on this machine. The script does not call cfgmtd, reboot, or an
-# installer, and it does not edit firewall rules. It does replace
+# installer, and it does not edit firewall rules. Before and after the run it
+# calls the live health09.sh --guard-check, which only reports whether the
+# IPv4 and IPv6 guards are already in effect. It does replace
 # utr-gateway-lan for the run and it does stage auth-token during the two
-# token checks. The exit trap puts both back.
+# token checks. The exit trap puts both back. A failed token restore still
+# attempts the main gateway restore. An auth-token backup that already exists
+# is left in place.
 #
 # The stored password and the stored verifier are never printed. set +x is
 # the first command so an outer trace cannot continue through them.
@@ -28,15 +32,18 @@ ORIG_GW=30ade31e56c932e3b017366e824947707837a97bddbb45fe5066d564f6b4f235
 ORIG_WEB=bd41bb3e57c9c8f08489f4c97a4ea1dba4b2a0e65f9b9bb804c8e673f406803a
 TAR_HASH=631fd8190a659a3f0f938e84b6cc63dbb121fcc6d9f813e4e336b325c21afddc
 COMMIT=20cca615b980296e1fcdae9a10288608d25335ff
+SOURCE_DIGEST=20cca615b980296e1fcdae9a10288608d25335ff
+SOURCE_REF=refs/pull/23/merge
 PLAIN='ZZabcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ'
 
 ROOT=${HOME}/utr-hw
 PR23_DIR=$ROOT/pr23
 BACKUP=$ROOT/existing
 SRC=$PR23_DIR/utr-enhanced-candidate/runtime/v05/utr-gateway-lan
-MAIN_GW=$ROOT/main/utr-enhanced-candidate/runtime/v05/utr-gateway-lan
-CFG=$BACKUP/.curl-cfg
-TOK=$BACKUP/.tok
+MAIN_GW=
+CFG=
+TOK=
+LOGIN_FILE=
 EXTRACT=
 MODE=
 out=
@@ -72,6 +79,65 @@ mark() {
 
 sha256_file() {
   sha256sum "$1" | awk 'NR==1 { print $1 }'
+}
+
+escape_curl_value() {
+  local raw i n c out
+  raw=$1
+  out=
+  n=${#raw}
+  i=0
+  while [ "$i" -lt "$n" ]; do
+    c=${raw:i:1}
+    case "$c" in
+      \\) out="$out\\\\" ;;
+      \") out="$out\\\"" ;;
+      $'\n') out="$out\\n" ;;
+      $'\r') out="$out\\r" ;;
+      $'\t') out="$out\\t" ;;
+      *) out="$out$c" ;;
+    esac
+    i=$((i + 1))
+  done
+  printf '%s' "$out"
+}
+
+new_secret_file() {
+  local target file
+  target=$1
+  file=$(mktemp "${TMPDIR:-/tmp}/pr23-lan-auth.XXXXXX") || fail "temp file"
+  chmod 600 "$file" || {
+    rm -f "$file"
+    fail "temp file"
+  }
+  if [ "$target" = cfg ]; then
+    CFG=$file
+  else
+    TOK=$file
+  fi
+}
+
+resolve_main_gateway() {
+  local path actual found
+  found=0
+  MAIN_GW=
+  for path in \
+    "$ROOT/main/extracted/utr-enhanced-candidate/runtime/v05/utr-gateway-lan" \
+    "$ROOT/main/utr-enhanced-candidate/runtime/v05/utr-gateway-lan"
+  do
+    if [ -e "$path" ] || [ -L "$path" ]; then
+      if [ -L "$path" ] || [ ! -f "$path" ]; then
+        fail "main gateway hash"
+      fi
+      actual=$(sha256_file "$path") || fail "main gateway hash"
+      [ "$actual" = "$MAIN" ] || fail "main gateway hash"
+      if [ -z "$MAIN_GW" ]; then
+        MAIN_GW=$path
+      fi
+      found=1
+    fi
+  done
+  [ "$found" = 1 ] || fail "main gateway missing"
 }
 
 need_line() {
@@ -117,6 +183,7 @@ apply_host_test_overrides() {
   ORIG_WEB=${UTR_PR23_ORIG_WEB_HASH:?}
   TAR_HASH=${UTR_PR23_TAR_HASH:?}
   COMMIT=${UTR_PR23_COMMIT:?}
+  SOURCE_DIGEST=$COMMIT
 }
 
 run_ssh() {
@@ -188,7 +255,19 @@ wait_listener() {
   [ "$_ok" = 1 ]
 }
 
+guard_check() {
+  _guard=$(/bin/sh "$B/health09.sh" --guard-check 2>&1) && _grc=0 || _grc=$?
+  printf '%s\n' "$_guard"
+  [ "$_grc" = 0 ] || exit 1
+  printf '%s\n' "$_guard" | grep -Fxq 'iptables=protected' || exit 1
+  printf '%s\n' "$_guard" | grep -Fxq 'ip6tables=protected' || exit 1
+}
+
 write_token() {
+  if [ -e "$R/tmp/utr-hw-token-backup" ] || [ -L "$R/tmp/utr-hw-token-backup" ]; then
+    echo "FAIL: token backup exists" >&2
+    exit 1
+  fi
   cp -a "$B/auth-token" "$R/tmp/utr-hw-token-backup"
   chmod 600 "$R/tmp/utr-hw-token-backup"
   stage=$(mktemp "$B/auth-token.stage.XXXXXX")
@@ -199,16 +278,34 @@ write_token() {
 }
 
 restore_token() {
-  stage=$(mktemp "$B/auth-token.stage.XXXXXX")
-  cp -a "$R/tmp/utr-hw-token-backup" "$stage"
-  chmod 600 "$stage"
-  mv -f "$stage" "$B/auth-token"
+  if [ ! -f "$R/tmp/utr-hw-token-backup" ] || [ -L "$R/tmp/utr-hw-token-backup" ]; then
+    echo "FAIL: token backup missing" >&2
+    return 1
+  fi
+  stage=$(mktemp "$B/auth-token.stage.XXXXXX") || return 1
+  if ! cp -a "$R/tmp/utr-hw-token-backup" "$stage"; then
+    rm_stage
+    return 1
+  fi
+  if ! chmod 600 "$stage"; then
+    rm_stage
+    return 1
+  fi
+  if ! mv -f "$stage" "$B/auth-token"; then
+    rm_stage
+    return 1
+  fi
   stage=
-  cmp -s "$R/tmp/utr-hw-token-backup" "$B/auth-token"
-  _bytes=$(wc -c < "$B/auth-token" | tr -d ' ')
-  _prefix=$(dd if="$B/auth-token" bs=1 count=3 2>/dev/null)
-  [ "$_bytes" = 100 ]
-  [ "$_prefix" = 'p2$' ]
+  if ! cmp -s "$R/tmp/utr-hw-token-backup" "$B/auth-token"; then
+    echo "FAIL: token restore mismatch" >&2
+    return 1
+  fi
+  _bytes=$(wc -c < "$B/auth-token" | tr -d ' ') || return 1
+  _prefix=$(dd if="$B/auth-token" bs=1 count=3 2>/dev/null) || _prefix=
+  if [ "$_bytes" != 100 ] || [ "$_prefix" != 'p2$' ]; then
+    echo "FAIL: token restore shape" >&2
+    return 1
+  fi
   rm -f "$R/tmp/utr-hw-token-backup"
   echo "token_restored bytes=$_bytes prefix=$_prefix"
 }
@@ -251,8 +348,7 @@ baseline_files() {
   token_shape
   netstat -lnt | grep -q '192.168.29.1:8443'
   netstat -lnt | grep -q '127.0.0.1:8080'
-  iptables -L UTR_RC3 -n >/dev/null
-  ip6tables -L UTR_RC3 -n >/dev/null
+  guard_check
 }
 
 case "$op" in
@@ -316,8 +412,9 @@ case "$op" in
     rm -f "$R/tmp/utr-hw-malformed-sum" "$R/tmp/utr-hw-malformed-now"
     ;;
   restore)
-    if [ -f "$R/tmp/utr-hw-token-backup" ]; then
-      restore_token
+    _token_rc=0
+    if [ -e "$R/tmp/utr-hw-token-backup" ] || [ -L "$R/tmp/utr-hw-token-backup" ]; then
+      restore_token || _token_rc=1
     fi
     stage_gateway "$R/tmp/utr-gw-main" "$MAIN"
     echo "gateway_pid:$(pidof utr-gateway-lan)"
@@ -334,10 +431,11 @@ case "$op" in
     cmp -s "$R/tmp/utr-hw-settings-now" "$R/tmp/utr-hw-settings-sum"
     rm -f "$R/tmp/utr-hw-settings-now" "$R/tmp/utr-hw-settings-sum"
     echo settings_unchanged:yes
-    iptables -L UTR_RC3 -n >/dev/null
-    echo v4-guard-present
-    ip6tables -L UTR_RC3 -n >/dev/null
-    echo v6-guard-present
+    guard_check
+    if [ "$_token_rc" != 0 ]; then
+      echo token_restore_failed
+      exit 1
+    fi
     ;;
   *)
     echo "FAIL: remote op" >&2
@@ -358,8 +456,8 @@ restore_all() {
   need_line 'gateway_restored' || return 1
   need_line 'keys_unchanged:yes' || return 1
   need_line 'settings_unchanged:yes' || return 1
-  need_line 'v4-guard-present' || return 1
-  need_line 'v6-guard-present' || return 1
+  need_line 'iptables=protected' || return 1
+  need_line 'ip6tables=protected' || return 1
   printf '%s\n' "$out" | grep -q '^gateway_pid:[0-9]' || return 1
   passed[restore]=1
   pass restore
@@ -369,7 +467,18 @@ on_exit() {
   local status=$?
   local name
   trap - EXIT INT TERM
-  rm -f "$CFG" "$TOK"
+  if [ -n "$CFG" ]; then
+    rm -f "$CFG"
+    CFG=
+  fi
+  if [ -n "$TOK" ]; then
+    rm -f "$TOK"
+    TOK=
+  fi
+  if [ -n "$LOGIN_FILE" ]; then
+    rm -f "$LOGIN_FILE"
+    LOGIN_FILE=
+  fi
   if [ -n "${EXTRACT:-}" ]; then
     rm -rf "$EXTRACT"
     EXTRACT=
@@ -413,7 +522,6 @@ prove_archive() {
   [ -f "$tar_file" ] || fail "tar missing"
   [ -f "$PR23_DIR/SHA256SUMS" ] || fail "SHA256SUMS missing"
   [ -f "$SRC" ] || fail "pr23 gateway missing"
-  [ -f "$MAIN_GW" ] || fail "main gateway missing"
   listed=$(awk '$2=="utr-enhanced-candidate.tar.gz" { print $1; exit }' "$PR23_DIR/SHA256SUMS")
   [ "$listed" = "$TAR_HASH" ] || fail "checksum list"
   actual=$(sha256_file "$tar_file") || fail "tar hash"
@@ -424,8 +532,8 @@ prove_archive() {
   ) || fail "checksum"
   (
     cd "$PR23_DIR"
-    gh attestation verify utr-enhanced-candidate.tar.gz --repo Wnt2Fly/utr-enhanced >/dev/null
-    gh attestation verify SHA256SUMS --repo Wnt2Fly/utr-enhanced >/dev/null
+    gh attestation verify utr-enhanced-candidate.tar.gz --repo Wnt2Fly/utr-enhanced --source-digest "$SOURCE_DIGEST" --source-ref "$SOURCE_REF" >/dev/null
+    gh attestation verify SHA256SUMS --repo Wnt2Fly/utr-enhanced --source-digest "$SOURCE_DIGEST" --source-ref "$SOURCE_REF" >/dev/null
   ) || fail "attestation"
   members=$(tar -tzf "$tar_file") || fail "tar list"
   while IFS= read -r name; do
@@ -460,8 +568,7 @@ EOF
   [ "$actual" = "$SERVICE" ] || fail "archive service hash"
   actual=$(sha256_file "$extracted/runtime/v05/apply.sh") || fail "archive apply hash"
   [ "$actual" = "$APPLY" ] || fail "archive apply hash"
-  actual=$(sha256_file "$MAIN_GW") || fail "main gateway hash"
-  [ "$actual" = "$MAIN" ] || fail "main gateway hash"
+  resolve_main_gateway
   rm -rf "$EXTRACT"
   EXTRACT=
   pass provenance
@@ -490,44 +597,22 @@ expect_remote() {
 }
 
 write_cfg() {
-  rm -f "$CFG"
-  umask 077
-  : > "$CFG"
-  chmod 600 "$CFG"
-}
-
-basic_cfg() {
-  write_cfg
-  {
-    printf 'user = "admin:'
-    tr -d '\n' < "$BACKUP/admin-password"
-    printf '"\nheader = "X-UTR-API: 1"\n'
-  } > "$CFG"
-}
-
-login_cfg() {
-  local value
-  value=$1
-  write_cfg
-  printf '%s\n' 'header = "X-UTR-Action: 1"' "header = \"X-UTR-Login: ${value}\"" > "$CFG"
-}
-
-token_cfg() {
-  local mode
-  mode=$1
-  write_cfg
-  if [ "$mode" = basic ]; then
-    {
-      printf 'header = "Authorization: Basic '
-      tr -d '\n' < "$TOK"
-      printf '"\nheader = "X-UTR-API: 1"\n'
-    } > "$CFG"
+  local secret escaped
+  if [ -n "$CFG" ]; then
+    rm -f "$CFG"
+    CFG=
+  fi
+  new_secret_file cfg
+  secret=$(tr -d '\n' < "$1")
+  escaped=$(escape_curl_value "$secret")
+  if [ "$2" = password ]; then
+    printf 'user = "admin:%s"\nheader = "X-UTR-API: 1"\n' "$escaped" > "$CFG"
+  elif [ "$2" = basic ]; then
+    printf 'header = "Authorization: Basic %s"\nheader = "X-UTR-API: 1"\n' "$escaped" > "$CFG"
+  elif [ "$2" = login ]; then
+    printf 'header = "X-UTR-Action: 1"\nheader = "X-UTR-Login: %s"\n' "$escaped" > "$CFG"
   else
-    {
-      printf 'header = "X-UTR-Action: 1"\nheader = "X-UTR-Login: '
-      tr -d '\n' < "$TOK"
-      printf '"\n'
-    } > "$CFG"
+    fail "curl config"
   fi
 }
 
@@ -540,36 +625,40 @@ curl_code() {
     url=https://192.168.29.1:8443/login
   fi
   if [ "$method" = GET ]; then
-    code=$(curl --silent --show-error --cacert "$BACKUP/utr.crt" --config "$CFG" \
+    code=$(curl -q --silent --show-error --cacert "$BACKUP/utr.crt" --config "$CFG" \
       --output /dev/null --write-out '%{http_code}' \
       --connect-timeout "$CONNECT_TIMEOUT" --max-time "$MAX_TIME" \
       "$url") || code=000
   else
-    code=$(curl --silent --show-error --cacert "$BACKUP/utr.crt" --config "$CFG" \
+    code=$(curl -q --silent --show-error --cacert "$BACKUP/utr.crt" --config "$CFG" \
       --output /dev/null --write-out '%{http_code}' \
       --request POST \
       --connect-timeout "$CONNECT_TIMEOUT" --max-time "$MAX_TIME" \
       "$url") || code=000
   fi
   rm -f "$CFG"
+  CFG=
   printf '%s' "$code"
 }
 
 read_token() {
   local n pre
-  rm -f "$TOK"
-  umask 077
-  : > "$TOK"
-  chmod 600 "$TOK"
+  if [ -n "$TOK" ]; then
+    rm -f "$TOK"
+    TOK=
+  fi
+  new_secret_file tok
   if ! ssh -o BatchMode=yes -o LogLevel=ERROR utr \
     'tr -d "\n" < /etc/persistent/utr-enhanced/v05/auth-token' > "$TOK"; then
     rm -f "$TOK"
+    TOK=
     fail "token read"
   fi
   n=$(wc -c < "$TOK" | tr -d ' ')
   pre=$(dd if="$TOK" bs=1 count=3 2>/dev/null || true)
   if [ "$n" != 100 ] || [ "$pre" != 'p2$' ]; then
     rm -f "$TOK"
+    TOK=
     fail "token shape"
   fi
 }
@@ -585,12 +674,23 @@ require_code() {
 }
 
 basic_password_code() {
-  basic_cfg
+  write_cfg "$BACKUP/admin-password" password
   CODE=$(curl_code GET)
 }
 
 login_value_code() {
-  login_cfg "$1"
+  local value
+  value=$1
+  if [ -n "$LOGIN_FILE" ]; then
+    rm -f "$LOGIN_FILE"
+    LOGIN_FILE=
+  fi
+  LOGIN_FILE=$(mktemp "${TMPDIR:-/tmp}/pr23-lan-auth.XXXXXX") || fail "temp file"
+  chmod 600 "$LOGIN_FILE" || fail "temp file"
+  printf '%s' "$value" > "$LOGIN_FILE"
+  write_cfg "$LOGIN_FILE" login
+  rm -f "$LOGIN_FILE"
+  LOGIN_FILE=
   CODE=$(curl_code POST)
 }
 
@@ -598,11 +698,15 @@ token_http_code() {
   local mode
   mode=$1
   read_token
-  token_cfg "$mode"
-  rm -f "$TOK"
   if [ "$mode" = basic ]; then
+    write_cfg "$TOK" basic
+    rm -f "$TOK"
+    TOK=
     CODE=$(curl_code GET)
   else
+    write_cfg "$TOK" login
+    rm -f "$TOK"
+    TOK=
     CODE=$(curl_code POST)
   fi
 }
