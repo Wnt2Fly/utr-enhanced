@@ -1,14 +1,16 @@
-# Install UTR Enhanced 0.9 Public Beta 3
+# Install the prebuilt UTR Enhanced archive
 
-This is the install guide for a standard UniFi Travel Router. It uses the published archive from tag [v0.9.0-beta.3](https://github.com/Wnt2Fly/utr-enhanced/releases/tag/v0.9.0-beta.3). The dashboard label inside that archive is 0.9 Beta 3. The installer banner is 0.9 Public Beta 3. A checkout of this repository is not that archive. Its dashboard label is 0.9 Beta 4, and that label is not a published release.
+This guide installs the prebuilt archive from tag [v0.9.0-beta.3](https://github.com/Wnt2Fly/utr-enhanced/releases/tag/v0.9.0-beta.3) on a standard UniFi Travel Router. The dashboard inside that archive says 0.9 Beta 3. The installer banner says 0.9 Public Beta 3.
 
-Run the `install.sh` that is inside this archive. Do not mix it with the superseded [v0.9.0-beta.2](https://github.com/Wnt2Fly/utr-enhanced/releases/tag/v0.9.0-beta.2) archive, and do not replace it with `install.sh` from a different commit.
+[v0.9.0-beta.4](https://github.com/Wnt2Fly/utr-enhanced/releases/tag/v0.9.0-beta.4) is the later prerelease and is source only. A git checkout of that tag has no installer archive. Its dashboard label is 0.9 Beta 4. Hardware qualification of Beta 4 is not done. To compile that tree, use [BUILD.md](BUILD.md). Licensing clearance is still required before any binary publication.
+
+Run the `install.sh` that is inside the Beta 3 archive. Leave the superseded [v0.9.0-beta.2](https://github.com/Wnt2Fly/utr-enhanced/releases/tag/v0.9.0-beta.2) archive unused, and do not replace this `install.sh` with a copy from another commit.
 
 Commands are marked **Host** or **Router**. Host means the computer you are installing from. Router means a shell on the UTR.
 
-This archive packages the corrected installer that was already on `main`. That installer had one recorded lifecycle on firmware `BZ.6.6.118` before this archive was built. This archive itself was not run on a router. That earlier result is summarized under [This archive and the superseded Beta 2 archive](#this-archive-and-the-superseded-beta-2-archive). It is not a new physical run of this download.
+The archive packages the corrected installer that was already on `main`. That installer had one recorded lifecycle on firmware `BZ.6.6.118` before this archive was built. This archive itself was not run on a router. That earlier result is summarized under [This archive and the superseded Beta 2 archive](#this-archive-and-the-superseded-beta-2-archive). It is not a new physical run of this download.
 
-Use a spare router. Keep physical access. Do not point this at a router you need for travel or work.
+The supported migration from a stock-owned install is removal, then a fresh install. There is no in-place upgrade. Use a spare router and keep physical access.
 
 Install questions go to [Q&A](https://github.com/Wnt2Fly/utr-enhanced/discussions/categories/q-a). Feature suggestions go to [Ideas](https://github.com/Wnt2Fly/utr-enhanced/discussions/categories/ideas). Bugs that you can already describe go to [Issues](https://github.com/Wnt2Fly/utr-enhanced/issues). Vulnerability reports follow [SECURITY.md](SECURITY.md).
 
@@ -64,7 +66,7 @@ The private backup is created at trial, on your computer, before the Enhanced di
 | `admin-password` | The dashboard password generated during trial. It is not a previous router password. |
 | `utr.crt` | The certificate generated during trial. |
 
-The directory is mode `0700`. Those four files are mode `0600`. `persistent.tar.gz` is the pre-install tree. `auth-secret` and `utr.key` are not in that folder. `auth-secret` is created later on the router. `utr.key` stays on the router, mode `0600`. Each trial makes a new directory. The installer does not delete older ones. Delete a directory under `~/utr-private-backups/` yourself when you no longer need that password. Nothing prunes them. Encrypting the folder, if you want that, is your disk encryption or another tool you already use. The installer does not require one.
+`persistent.tar.gz` is the pre-install tree. `auth-secret` is created later on the router. `utr.key` stays on the router, mode `0600`. Each trial makes a new directory. Delete a directory under `~/utr-private-backups/` yourself when you no longer need that password. Nothing prunes them. Disk encryption, if you want it, is your own tool. The installer does not require one.
 
 The installer has no command that copies `system.cfg` and `persistent.tar.gz` back onto the router. That copy-back is not a verified restore. If the flash write during removal fails, this archive puts the Enhanced directory back, restores the configuration file it was about to write, and starts the service again. It does not apply the private backup. That path has not been validated as an exact return to the pre-install router.
 
@@ -146,7 +148,7 @@ ssh-keygen -t ed25519 -f "$HOME/.ssh/utr-enhanced" -N ""
 
 That writes a dedicated key with an empty passphrase so later `BatchMode` SSH can succeed without an agent prompt. The key type was not confirmed against stock Dropbear for this guide. If the router rejects it, stop and do not continue with password prompts. The installer will not accept them.
 
-Install the public key only after the password login in the next section works. The paths below are the Dropbear files this repository later reads and writes (`/etc/dropbear/authorized_keys` and `/etc/persistent/.ssh/authorized_keys` in `web/restore-keys.sh`). This documentation change did not run the key-install command on a router.
+Install the public key only after the password login in the next section works. The paths below are the Dropbear files Enhanced reads and writes (`/etc/dropbear/authorized_keys` and `/etc/persistent/.ssh/authorized_keys`). The key-install command in this guide has not been run on a router for this page.
 
 **Host** (one public line, appended on the router):
 
@@ -210,7 +212,9 @@ Expected output:
 
 `0` means the session is uid 0. Anything else is not a successful check. Password prompts mean the key is not in use. `Permission denied` means the key was rejected. `Connection refused` or a timeout means SSH is not reachable at `192.168.29.1`. Fix this before download. See [Troubleshooting](#troubleshooting).
 
-## 9. Download the published release
+## 9. Download the prebuilt installer
+
+Download only `v0.9.0-beta.3`. `v0.9.0-beta.4` is source only and has no installer asset. `v0.9.0-beta.2` is still online and is superseded. [BUILD.md](BUILD.md) is how to compile from this git tree. Beta 3 does not include a separate source tarball. Licensing clearance is still required before a later binary publication.
 
 **Host:**
 
@@ -220,8 +224,6 @@ cd "$HOME/utr-enhanced-download"
 curl -fL -o SHA256SUMS "https://github.com/Wnt2Fly/utr-enhanced/releases/download/v0.9.0-beta.3/SHA256SUMS"
 curl -fL -o utr-enhanced-beta3.tar.gz "https://github.com/Wnt2Fly/utr-enhanced/releases/download/v0.9.0-beta.3/utr-enhanced-beta3.tar.gz"
 ```
-
-`v0.9.0-beta.2` is still online and is superseded. Do not download it for a new install. [BUILD.md](BUILD.md) is how to compile from this git tree. This release does not include a separate source tarball.
 
 ## 10. SHA256 verification
 

@@ -1,14 +1,16 @@
 # Build UTR Enhanced yourself
 
-This page is how to compile the ARM programs from source and how to install a runtime directory you built, without using the precompiled binaries in `utr-enhanced-beta3.tar.gz`.
+This page is how to compile the ARM programs from this git tree and how to install a runtime directory you built. It does not use the precompiled binaries in `utr-enhanced-beta3.tar.gz`.
 
-The published tag `v0.9.0-beta.3` is built from this git tree with `./web/build-host.sh`, `gcc-arm-linux-gnueabihf`, and the `zopfli` module. That archive was not run on a router. It does not include a separate source tarball. The runtime archive does include `RELINK.md`.
+Tag `v0.9.0-beta.4` is the source-only prerelease. This page builds the current checkout, which can be newer than that tag. The tag attaches no installer and no runtime binary. Hardware qualification of Beta 4 is not done. A binary you compile here is not the published installer. Licensing clearance is still required before any binary publication. See [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) and [docs/RELEASE-CHECKLIST.md](docs/RELEASE-CHECKLIST.md).
 
-A checksum of that archive is integrity of the downloaded bytes. It is not publisher authenticity. Where the release notes say two host rebuilds matched, that match is reproducibility. It is not CI provenance. The quality workflow does not build the archive.
+The prebuilt installer is tag `v0.9.0-beta.3`, commit `a7b09aba21d08e82b1b37ad9ce7f0631c9f5824f`. Installing that archive is [INSTALL.md](INSTALL.md). That archive was built with `./web/build-host.sh`, `gcc-arm-linux-gnueabihf`, and the `zopfli` module from the tree at that commit. It was not run on a router. It does not include a separate source tarball. The runtime archive does include `RELINK.md`. Do not mix that archive's `install.sh` with a runtime built from this later tree.
+
+A checksum of a published archive is integrity of the downloaded bytes. It is not publisher authenticity. Where the Beta 3 release notes say two host rebuilds matched, that match is reproducibility. It is not CI provenance. The quality workflow does not build the archive.
 
 The older tag `v0.9.0-beta.2` is commit `1de943a`. Its release notes say both application executables were cross-compiled with `arm-linux-gnueabihf-gcc` 13.3.0 and `libc6-dev-armhf-cross` 2.39-0ubuntu8cross1, then reproduced from `utr-enhanced-beta2-source.tar.gz`. `utr-enhanced-beta2-third-party-source.tar.gz` is the glibc and GCC source named in `RELINK.md` inside that older runtime archive. That file is not in the git tag. Modified-library relinking was not exercised. This guide does not repeat that reproduction, and it does not claim a new byte-for-byte match with Beta 2.
 
-Installing the precompiled release is [INSTALL.md](INSTALL.md). Do not mix that archive's `install.sh` with a runtime built from a later git tree. Questions about building or installing go to [Q&A](https://github.com/Wnt2Fly/utr-enhanced/discussions/categories/q-a). `REG-WAN-SSH-BOOT` stays an open historical finding in [docs/WAN-BOOT-SSH.md](docs/WAN-BOOT-SSH.md). Cause and attribution remain undetermined. No disclosure process is underway.
+Questions about building or installing go to [Q&A](https://github.com/Wnt2Fly/utr-enhanced/discussions/categories/q-a). `REG-WAN-SSH-BOOT` stays an open historical finding in [docs/WAN-BOOT-SSH.md](docs/WAN-BOOT-SSH.md). Cause and attribution remain undetermined. No disclosure process is underway.
 
 ## Dependencies
 
@@ -31,7 +33,7 @@ The optional `zopfli` Python module is used by `web/utr-v90-install.sh` when it 
 
 `CC` overrides the compiler name. The default is `arm-linux-gnueabihf-gcc`.
 
-The gateway link line in `web/utr-v90-install.sh` includes `-fno-stack-protector`, `-nostdlib`, and `-Wl,--dynamic-linker=/lib/ld-musl-arm.so.1`. The backend line includes `-static -Os -mcpu=cortex-a7`. Those flags are in the installer. Building them does not add stack protection.
+The gateway link line in `web/utr-v90-install.sh` is `-fno-stack-protector -fno-builtin -fPIE -pie -Wl,-z,now -nostdlib` with `-Wl,--dynamic-linker=/lib/ld-musl-arm.so.1`. `-Wl,-z,lazy` is absent. Stack protection stays off. The backend line includes `-static -Os -mcpu=cortex-a7`. Those flags are in the installer. Building them does not add stack protection.
 
 ## Compile from this repository
 
@@ -156,10 +158,10 @@ The password file is still `admin-password` in that backup directory. Certificat
 
 The storage line on this tree is `Storage projection:` and the budget in `tools/storage-budget.sh` is `400000` bytes plus a `20000` byte reserve in the comparison. A failure prints `Storage budget check failed before flash was written` or `PRE-DEPLOYMENT ABORT`.
 
-This host build was not installed on a router from this documentation change. The physical lifecycle recorded for the corrected installer is summarized in [INSTALL.md](INSTALL.md) and [CHANGELOG.md](CHANGELOG.md). It is one BZ.6.6.118 run. It is not a result for an untested compiler, macOS, or a different firmware.
+A host build from this page has not been installed on a router. The physical lifecycle recorded for the corrected installer is summarized in [INSTALL.md](INSTALL.md) and [CHANGELOG.md](CHANGELOG.md). It is one BZ.6.6.118 run of that earlier installer. It is not a result for an untested compiler, macOS, a different firmware, or Beta 4.
 
 ## Candidate workflow
 
 `.github/workflows/candidate-build.yml` runs on pull requests and on pushes to `main`. It builds `utr-gateway-lan` and `utr-web.gz` from that run's commit with `./web/build-host.sh`, using `arm-linux-gnueabihf-gcc` (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0, `libc6-dev-armhf-cross` 2.39-0ubuntu8cross1, and Python `zopfli` 0.4.3. The job builds twice and compares the binaries, writes a candidate installation archive and `SHA256SUMS`, and checks the 400000-byte storage budget and the 20000-byte reserve. Its permissions are `contents: read`, `attestations: write`, and `id-token: write`. Those attestation permissions are not publication permissions. The workflow has no publish job. The quality workflow still does not build this archive.
 
-A downloaded candidate can be checked with `gh attestation verify utr-enhanced-candidate.tar.gz --repo Wnt2Fly/utr-enhanced` when the runner produced an attestation. A green run is a host build of that commit. It is not a router result, and it does not replace `v0.9.0-beta.3`.
+A downloaded candidate can be checked with `gh attestation verify utr-enhanced-candidate.tar.gz --repo Wnt2Fly/utr-enhanced` when the runner produced an attestation. A green run is a host build of that commit. It is not a router result. It does not replace `v0.9.0-beta.3`, and it does not qualify `v0.9.0-beta.4`.
