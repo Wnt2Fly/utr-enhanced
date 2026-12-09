@@ -46,7 +46,7 @@ These are open. A green workflow does not close them.
 - The LAN SSH listen candidate is experimental and undeployed.
 - Portable upgrade and repair are not implemented.
 - Private vulnerability reporting still depends on the maintainer enabling it.
-- Modified-library relinking of the published binaries is unverified.
+- Modified-library relinking of the published binaries is unverified. A later host demonstration for the current tree is described in [RELINK.md](RELINK.md). That demonstration is not the published binary, not a router result, and not release qualification.
 
 ## Historical finding not reproduced
 

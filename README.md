@@ -8,7 +8,7 @@
 
 UTR Enhanced is an unofficial local HTTPS dashboard and LCD renderer for the UniFi Travel Router. It runs beside stock firmware. It does not replace the kernel or the bootloader, and it does write persistent configuration.
 
-The published prerelease is **UTR Enhanced 0.9 Public Beta 3** (`0.9.0-beta.3`, tag [v0.9.0-beta.3](https://github.com/Wnt2Fly/utr-enhanced/releases/tag/v0.9.0-beta.3)). The dashboard label is **0.9 Beta 3**. The installer banner is 0.9 Public Beta 3. This is a spare-router beta, not a Ubiquiti product. [v0.9.0-beta.2](https://github.com/Wnt2Fly/utr-enhanced/releases/tag/v0.9.0-beta.2) is superseded. Do not use it for a new install.
+The published prerelease is **UTR Enhanced 0.9 Public Beta 3** (`0.9.0-beta.3`, tag [v0.9.0-beta.3](https://github.com/Wnt2Fly/utr-enhanced/releases/tag/v0.9.0-beta.3)). The dashboard label in that published archive is **0.9 Beta 3**. The installer banner in that archive is 0.9 Public Beta 3. Sources in this tree display **0.9 Beta 4** and name the GNU C Library in the About section. That label is not a published release, and rebuilding from these sources does not replace the published archive. This is a spare-router beta, not a Ubiquiti product. [v0.9.0-beta.2](https://github.com/Wnt2Fly/utr-enhanced/releases/tag/v0.9.0-beta.2) is superseded. Do not use it for a new install.
 
 [Install](INSTALL.md) · [Build from source](BUILD.md) · [Security](SECURITY.md) · [Changelog](CHANGELOG.md)
 

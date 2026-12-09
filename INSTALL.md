@@ -1,6 +1,6 @@
 # Install UTR Enhanced 0.9 Public Beta 3
 
-This is the install guide for a standard UniFi Travel Router. It uses the published archive from tag [v0.9.0-beta.3](https://github.com/Wnt2Fly/utr-enhanced/releases/tag/v0.9.0-beta.3). The dashboard label inside that archive is 0.9 Beta 3. The installer banner is 0.9 Public Beta 3.
+This is the install guide for a standard UniFi Travel Router. It uses the published archive from tag [v0.9.0-beta.3](https://github.com/Wnt2Fly/utr-enhanced/releases/tag/v0.9.0-beta.3). The dashboard label inside that archive is 0.9 Beta 3. The installer banner is 0.9 Public Beta 3. A checkout of this repository is not that archive. Its dashboard label is 0.9 Beta 4, and that label is not a published release.
 
 Run the `install.sh` that is inside this archive. Do not mix it with the superseded [v0.9.0-beta.2](https://github.com/Wnt2Fly/utr-enhanced/releases/tag/v0.9.0-beta.2) archive, and do not replace it with `install.sh` from a different commit.
 

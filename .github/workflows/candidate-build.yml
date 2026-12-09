@@ -165,7 +165,10 @@ jobs:
           done
           install -m 0755 "$ROOT/web/lcd-recover40.sh" "$RT/v05/lcd-recover40.sh"
           test ! -e "$RT/v05/settings"
-          test ! -e "$ROOTDIR/RELINK.md"
+          bash "$ROOT/tools/stage-redistribution.sh" "$ROOTDIR"
+          test -f "$ROOTDIR/RELINK.md"
+          test -f "$ROOTDIR/objects/backend.o"
+          test -f "$ROOTDIR/source/application-source.tar.gz"
 
           (
             cd "$RT"
@@ -244,7 +247,7 @@ jobs:
             echo "storage: $full_line"
             echo "project-storage: $proj_line"
             echo 'storage note: host projection of the packaged runtime plus a fixed placeholder token, secret, and one-line system.cfg. tools/project-storage.sh is also run. Neither call writes flash. The published v0.9.0-beta.3 archive is not modified.'
-            echo 'RELINK.md is not in this git commit, so this candidate does not add one. The published Beta 3 archive is a separate file and still includes its own RELINK.md.'
+            echo 'RELINK.md, license texts, application source, and object files are included. The beta.2 third-party archive is referenced by hash and is not replaced. This candidate is simulated and is not release-qualified. The published Beta 3 archive is a separate file and still includes its own RELINK.md.'
             echo 'sha256:'
             sha256sum "$RT/v05/utr-web.gz" "$RT/v05/utr-gateway-lan" "$SRC/utr-web" | sed 's/^/  /'
           } > "$ROOTDIR/CANDIDATE.txt"
@@ -256,6 +259,9 @@ jobs:
           Built by .github/workflows/candidate-build.yml from commit ${GITHUB_SHA}.
           This is not a GitHub release and it is not v0.9.0-beta.3.
           It was not installed on a router.
+          License texts, RELINK.md, application source, and object files are included.
+          The third-party source archive is referenced by hash and is not replaced.
+          This candidate is not release-qualified.
 
           In the directory that contains this archive and the outer SHA256SUMS:
 
@@ -295,7 +301,25 @@ jobs:
                   "LICENSE",
                   "README.md",
                   "CANDIDATE.txt",
+                  "RELINK.md",
+                  "THIRD-PARTY-NOTICES.md",
                   "licenses/DejaVu-copyright.txt",
+                  "licenses/DejaVu-upstream-note.md",
+                  "licenses/LGPL-2.1",
+                  "licenses/GPL-2",
+                  "licenses/GPL-3",
+                  "licenses/glibc-copyright.txt",
+                  "licenses/libgcc-copyright.txt",
+                  "licenses/GLIBC-VERSION-NOTE.md",
+                  "licenses/musl-COPYRIGHT.txt",
+                  "licenses/openssl-1.1-LICENSE.txt",
+                  "licenses/FIRMWARE-LIBRARIES.md",
+                  "source/application-source.tar.gz",
+                  "source/THIRD-PARTY-SOURCE.txt",
+                  "source/TOOLCHAIN.txt",
+                  "objects/backend.o",
+                  "objects/gateway.o",
+                  "objects/gateway-stub.o",
                   "tools/stock90.sh",
                   "tools/stock-config90.py",
                   "tools/runtime-manifest.py",
@@ -355,8 +379,8 @@ jobs:
           missing = expected - set(files)
           if missing:
               raise SystemExit("missing archive files: " + ", ".join(sorted(missing)))
-          if prefix + "RELINK.md" in files:
-              raise SystemExit("candidate must not invent RELINK.md")
+          if prefix + "RELINK.md" not in files:
+              raise SystemExit("candidate is missing RELINK.md")
 
           def elf_arm(blob, label):
               if blob[:6] != b"\x7fELF\x01\x01" or struct.unpack_from("<H", blob, 18)[0] != 40:
@@ -365,8 +389,10 @@ jobs:
           web_gz = files[prefix + "runtime/v05/utr-web.gz"]
           web = gzip.decompress(web_gz)
           elf_arm(web, "utr-web")
-          if b"0.9 Beta 3" not in web:
-              raise SystemExit("utr-web is missing 0.9 Beta 3")
+          if b"0.9 Beta 4" not in web:
+              raise SystemExit("utr-web is missing 0.9 Beta 4")
+          if b"GNU C Library" not in web or b"Lesser General Public License" not in web:
+              raise SystemExit("utr-web is missing the GNU C Library notice")
           gateway = files[prefix + "runtime/v05/utr-gateway-lan"]
           elf_arm(gateway, "utr-gateway-lan")
           if b"UTR Enhanced" not in gateway:
@@ -381,6 +407,18 @@ jobs:
               prefix + "install.sh": repo / "install.sh",
               prefix + "LICENSE": repo / "LICENSE",
               prefix + "licenses/DejaVu-copyright.txt": repo / "licenses/DejaVu-copyright.txt",
+              prefix + "licenses/DejaVu-upstream-note.md": repo / "licenses/DejaVu-upstream-note.md",
+              prefix + "licenses/LGPL-2.1": repo / "licenses/LGPL-2.1",
+              prefix + "licenses/GPL-2": repo / "licenses/GPL-2",
+              prefix + "licenses/GPL-3": repo / "licenses/GPL-3",
+              prefix + "licenses/glibc-copyright.txt": repo / "licenses/glibc-copyright.txt",
+              prefix + "licenses/libgcc-copyright.txt": repo / "licenses/libgcc-copyright.txt",
+              prefix + "licenses/GLIBC-VERSION-NOTE.md": repo / "licenses/GLIBC-VERSION-NOTE.md",
+              prefix + "licenses/musl-COPYRIGHT.txt": repo / "licenses/musl-COPYRIGHT.txt",
+              prefix + "licenses/openssl-1.1-LICENSE.txt": repo / "licenses/openssl-1.1-LICENSE.txt",
+              prefix + "licenses/FIRMWARE-LIBRARIES.md": repo / "licenses/FIRMWARE-LIBRARIES.md",
+              prefix + "RELINK.md": repo / "RELINK.md",
+              prefix + "THIRD-PARTY-NOTICES.md": repo / "THIRD-PARTY-NOTICES.md",
               prefix + "tools/stock90.sh": repo / "tools/stock90.sh",
               prefix + "tools/stock-config90.py": repo / "tools/stock-config90.py",
               prefix + "tools/runtime-manifest.py": repo / "tools/runtime-manifest.py",
@@ -428,6 +466,8 @@ jobs:
             echo 'utr-web has a dynamic interpreter' >&2
             exit 1
           fi
+          python3 "$ROOT/tools/ci/check-redistribution-archive.py" \
+            "$ROOT/dist/utr-enhanced-candidate.tar.gz"
           echo "Candidate archive verified."
 
       - name: Attest the candidate files

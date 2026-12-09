@@ -21,3 +21,9 @@ Tag `v0.9.0-beta.2` still publishes `utr-enhanced-beta2.tar.gz`. That older arch
 `tools/release90.sh` copies an allowlisted set of application files from an already installed development router. The default output is `~/utr-release-artifacts/utr-90-runtime`, and it refuses to overwrite. It does not export settings, passwords, certificates, or native firmware. It checks that `status.sh` contains `@@ tunnel80` and that firmware is BZ.6.6.118. It is a private export, not the published release, and it needs the SSH alias `utr`.
 
 Merging to `main` does not publish a release. Do not overwrite the assets of `v0.9.0-beta.2` or `v0.9.0-beta.3`. `tools/release90.sh` is not how the Beta 3 archive is built.
+
+## Unpublished redistribution kit
+
+`tools/stage-redistribution.sh DEST` copies license texts, `RELINK.md`, a `git archive` of `HEAD`, and application object files into `DEST`. The glibc and GCC sources stay the published beta.2 third-party archive, named by URL and SHA-256 in `source/THIRD-PARTY-SOURCE.txt`. The script does not upload that archive and does not replace it. `tools/ci/check-redistribution-archive.py` refuses a gzip archive that contains `utr-web`, `utr-web.gz`, or `utr-gateway-lan` without those materials. The candidate workflow runs that check. It does not publish a release.
+
+A host rebuild after the About-text change is a different binary from the validated runtime. It is not release-qualified. See [../RELINK.md](../RELINK.md).
