@@ -1,14 +1,26 @@
 # Changelog
 
-User-facing notes. The published prerelease is 0.9.0-beta.3. The notes under Unreleased are included in that prerelease. Merging to `main` does not publish a release.
+User-facing notes. The latest prerelease is `v0.9.0-beta.4`, source only. The latest prebuilt installer is `v0.9.0-beta.3`. Merging to `main` does not publish a release.
+
+## 0.9.0-beta.4
+
+Tag `v0.9.0-beta.4`. Source only. No compiled runtime archive, no installer, and no gateway or `utr-web` binary. GitHub's automatic source archives are that git tree. They are not an installable runtime. `v0.9.0-beta.2` and `v0.9.0-beta.3` are unchanged.
+
+Hardware qualification of Beta 4 is not done. Licensing clearance is still required before any binary publication. The supported migration from a stock-owned install is removal, then a fresh install. There is no in-place upgrade.
+
+The Added, Changed, Fixed, and Security notes under Unreleased, and the release-engineering, LCD, operator, and availability sections, are the changes in that source tree relative to published Beta 3. They are not a new physical run, and they do not close `REG-WAN-SSH-BOOT`. The Documentation note under Unreleased is later wording on `main`. The tag itself still described `v0.9.0-beta.3` as the published prerelease.
 
 ## 0.9.0-beta.3
 
-Tag `v0.9.0-beta.3`. GitHub release: UTR Enhanced 0.9 Public Beta 3. The dashboard, About card, and login footer say 0.9 Beta 3. The stock installer banner says 0.9 Public Beta 3.
+Tag `v0.9.0-beta.3`. GitHub release: UTR Enhanced 0.9 Public Beta 3. This remains the latest prebuilt installer. The dashboard, About card, and login footer say 0.9 Beta 3. The stock installer banner says 0.9 Public Beta 3.
 
-This prerelease packages the corrected stock installer, the loopback `auth-secret` commit check, `lcd-recover40.sh`, unique removal directories, the 400,000-byte storage budget, and the documentation in this tree. It supersedes `v0.9.0-beta.2`. The Beta 3 archive was not run on a router. The hardware record below is the earlier corrected-installer run on BZ.6.6.118, not a new physical run of this archive.
+This prerelease packages the corrected stock installer, the loopback `auth-secret` commit check, `lcd-recover40.sh`, unique removal directories, the 400,000-byte storage budget, and the documentation in that tag. It supersedes `v0.9.0-beta.2`. The Beta 3 archive was not run on a router. The hardware record below is the earlier corrected-installer run on BZ.6.6.118, not a new physical run of this archive.
 
 ## Unreleased
+
+### Documentation
+
+No runtime change and no new release. The README, install guide, build guide, security policy, and this changelog name `v0.9.0-beta.4` as the latest source-only prerelease and `v0.9.0-beta.3` as the latest prebuilt installer. Tag `v0.9.0-beta.4` does not contain that wording.
 
 ### Added
 
@@ -20,7 +32,7 @@ This prerelease packages the corrected stock installer, the loopback `auth-secre
 
 ### Changed
 
-- The dashboard title, sidebar, About card, and login footer in this tree display 0.9 Beta 4. The About card names the GNU C Library and the GNU Lesser General Public License, version 2.1 or later. This label is not a published release. The published `v0.9.0-beta.3` archive is unchanged and still displays 0.9 Beta 3. The About text is compiled into `utr-web`, so a rebuild has a different hash from the validated backend. A host rebuild is simulated. It is not release qualification and it does not close `REG-WAN-SSH-BOOT`.
+- The dashboard title, sidebar, About card, and login footer in this tree display 0.9 Beta 4. The About card names the GNU C Library and the GNU Lesser General Public License, version 2.1 or later. The About card still says that label is not a published release. Tag `v0.9.0-beta.4` later published this source tree only. It does not change the `v0.9.0-beta.3` archive, which still displays 0.9 Beta 3. The About text is compiled into `utr-web`, so a rebuild has a different hash from the validated backend. A host rebuild is simulated. It is not release qualification and it does not close `REG-WAN-SSH-BOOT`.
 - `service.sh` and `apply.sh` reconcile authorized_keys only when the union of the persistent and runtime lines changes. A matching union leaves the runtime file in place. That reconciler passed on BZ.6.6.118. A native writer that does not take the lock can still change the runtime file between the compare and the replace. This does not close `REG-WAN-SSH-BOOT`.
 - The gateway link is `-fno-stack-protector -fno-builtin -fPIE -pie -Wl,-z,now` with the musl interpreter. `-Wl,-z,lazy` is absent, and stack protection stays off. `tools/test-gateway-link90.py` checks that source line. These flags are the ones in commit `20314caa`, built as candidate run `48192459319` and run on the router as the combined candidate. It does not close `REG-WAN-SSH-BOOT`.
 - The application storage budget used by the current stock installer, the developer installer, and the dashboard save is 400,000 bytes, with a 20,000-byte reserve in the comparison. Older upgrade scripts keep the limits they shipped with.
