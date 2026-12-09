@@ -18,6 +18,7 @@ This prerelease packages the corrected stock installer, the loopback `auth-secre
 
 ### Changed
 
+- `service.sh` and `apply.sh` reconcile authorized_keys only when the union of the persistent and runtime lines changes. A matching union leaves the runtime file in place. That reconciler passed on BZ.6.6.118. A native writer that does not take the lock can still change the runtime file between the compare and the replace. This does not close `REG-WAN-SSH-BOOT`.
 - The application storage budget used by the current stock installer, the developer installer, and the dashboard save is 400,000 bytes, with a 20,000-byte reserve in the comparison. Older upgrade scripts keep the limits they shipped with.
 - Stock removal keeps each removed tree in its own directory. A failed flash write restores that attempt. Preconditions that used to exit without a sentence now print a reason.
 
