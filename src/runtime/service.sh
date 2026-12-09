@@ -236,6 +236,50 @@ while true; do
  if v05_chain &&
     v05_input_jump; then
    if ! pidof utr-web >/dev/null; then gzip -dc "$B/utr-web.gz" > /tmp/utr-web.new && chmod 700 /tmp/utr-web.new && mv /tmp/utr-web.new /tmp/utr-web && /tmp/utr-web >/tmp/utr-web.log 2>&1 </dev/null & fi
+   # UTR_BEAT_BEGIN
+   # Armed only after the beat value changes. 90s is past the 25s request
+   # alarm and the 5s accept timeout. A missing or unchanged first beat does
+   # not kill. A symlink is ignored.
+   _beatf=/tmp/utr-gateway-lan.beat
+   _now=$(cut -d. -f1 /proc/uptime 2>/dev/null || echo 0)
+   case "$_now" in ''|*[!0-9]*) _now=0;; esac
+   _val=
+   if [ -f "$_beatf" ] && [ ! -L "$_beatf" ]; then
+    _line=
+    IFS= read -r _line < "$_beatf" || true
+    case "$_line" in
+     ''|*[!0-9]*) _val=;;
+     *) [ "${#_line}" -le 10 ] && _val=$_line;;
+    esac
+   fi
+   if [ -n "$_val" ]; then
+    if [ -z "${_gw_beat_val:-}" ]; then
+     _gw_beat_val=$_val
+     _gw_beat_at=$_now
+     _gw_beat_armed=0
+    elif [ "$_val" != "$_gw_beat_val" ]; then
+     _gw_beat_val=$_val
+     _gw_beat_at=$_now
+     _gw_beat_armed=1
+    elif [ "${_gw_beat_armed:-0}" = 1 ] && [ "$_now" -ge "$((_gw_beat_at + 90))" ]; then
+     _pid=$(pidof utr-gateway-lan 2>/dev/null || true)
+     case "$_pid" in
+      ''|*' '*|*[!0-9]*) ;;
+      *)
+       _comm=
+       IFS= read -r _comm < "/proc/${_pid}/comm" || true
+       if [ "$_comm" = utr-gateway-lan ]; then
+        command kill "$_pid" 2>/dev/null || true
+        rm -f "$_beatf"
+        _gw_beat_val=
+        _gw_beat_at=
+        _gw_beat_armed=0
+       fi
+       ;;
+     esac
+    fi
+   fi
+   # UTR_BEAT_END
    if ! pidof utr-gateway-lan >/dev/null; then "$B/utr-gateway-lan" >/tmp/utr-gateway-lan.log 2>&1 </dev/null & fi
  else killall utr-gateway-lan 2>/dev/null; fi
  sleep 5

@@ -1,8 +1,8 @@
 # Management interface availability
 
-Host evidence for the dashboard listener. This change does not alter gateway, lockout, or session behavior. It does not edit `web/session90.h`, `tools/test-session90.py`, SSH, compiler flags, or the hash implementation. It does not modify the published Beta 3 archive and it does not publish a release.
+Host evidence for the dashboard listener. Lockout and session handling are unchanged. The listening socket uses the same five-second receive timeout as an accepted socket, and the service loop can stop one gateway pid whose accept-loop beat has gone quiet. That part is a behavior change. It is simulated on the host. It is not a result from firmware BZ.6.6.118. Do not merge it before the checks at the end of this file are recorded. It does not edit `web/session90.h`, `tools/test-session90.py`, SSH, compiler flags, or the hash implementation. It does not modify the published Beta 3 archive and it does not publish a release.
 
-`tools/test-avail90.py` is the host check. A pass is source-level plus a simulated plain-TCP read. It is not a result from firmware BZ.6.6.118, and it does not speak TLS.
+`tools/test-avail90.py` is the lockout and plain-TCP alarm check. `tools/test-avail-beat.py` is the accept-timeout and stall-backstop check. A pass is source-level plus a simulated plain-TCP read. It is not a result from firmware BZ.6.6.118, and it does not speak TLS.
 
 ## AU-7 One lockout counter
 
@@ -18,7 +18,7 @@ A fixed table of eight source slots is modeled in the test and is not compiled i
 
 ## AV-1 One request at a time
 
-`web/gateway.c` accepts one connection, handles it, and closes it. `listen` is called with a backlog of 8. The backlog queues connections. It does not add a worker. The backend loop in `web/utr-v90-install.sh` is the same shape, with a five-second send and receive timeout. This change does not add a thread pool.
+`web/gateway.c` accepts one connection, handles it, and closes it. `listen` is called with a backlog of 8. The backlog queues connections. It does not add a worker. Before each `accept`, the loop calls `timeouts` on the listening socket. That is the same five-second `SO_RCVTIMEO` already used on an accepted socket. A quiet `accept` returns, `beat` records `/proc/uptime`, and the same process accepts again. A zero receive timeout is not used. The backend loop in `web/utr-v90-install.sh` is still one `accept` at a time, with a five-second send and receive timeout. This change does not add a thread pool. The 25-second request alarm is not shortened.
 
 The host stand-in is a loopback TCP server with that same accept loop, the same empty `SIGALRM` handler, and `SO_RCVTIMEO`. A second client does not receive a response until the first read returns. The process id is unchanged. The stand-in uses `read`, not `SSL_read`.
 
@@ -36,9 +36,15 @@ Those timings are a glibc stand-in with shortened numbers (alarm of two or four 
 
 ## Watchdog
 
-The tracked v0.5 service loop starts `utr-gateway-lan` only when `pidof` fails, then sleeps five seconds. A live process is left in place, including one stuck inside a request. The loop kills the gateway when the guard command fails or when the `UTR_V05` setup does not apply. That is fail-closed for the firewall, not a stall detector.
+The tracked v0.5 service loop starts `utr-gateway-lan` only when `pidof` fails, then sleeps five seconds. `pidof` by itself still leaves a live pid in place, including one stuck inside a request. The loop kills the gateway when the guard command fails or when the `UTR_V05` setup does not apply. That is fail-closed for the firewall.
 
-`web/watchdog90.sh` restart sends `killall` to `utr-web` and `utr-gateway-lan` and then starts the service. Minute cron starts `service.sh`, and that script leaves if its pid file still belongs to a running watchdog. Cron does not call `watchdog90.sh restart` on a stuck gateway.
+`web/patch-avail-beat.py` adds a second check, and only inside that successful firewall branch. The gateway writes `/tmp/utr-gateway-lan.beat` at the top of the accept loop. The file is mode `0600`, created with `O_NOFOLLOW` and `O_NONBLOCK`, and removed if the write does not finish. The service loop remembers the value in its own shell variables.
+
+- A missing file, a symlink, a value longer than ten digits, or a value that has never changed does not kill. One write followed by a blocked `accept` stays disarmed. That is the case where the listening-socket timeout does not wake `accept`.
+- After the value has changed, a later sample that is still the same value for 90 seconds, with exactly one numeric pid whose `/proc/<pid>/comm` is `utr-gateway-lan`, sends `SIGTERM` to that pid and clears the memory. The following `pidof` starts a new process. Two pids, a non-numeric pid, or any other `comm` is left alone.
+- 90 seconds is longer than the 25-second request alarm plus the five-second accept timeout. A request that returns to the accept loop inside the alarm updates the beat and is not killed. The alarm itself is still 25 seconds.
+
+`web/watchdog90.sh` restart sends `killall` to `utr-web` and `utr-gateway-lan` and then starts the service. Minute cron starts `service.sh`, and that script leaves if its pid file still belongs to a running watchdog. Cron does not call `watchdog90.sh restart` on a stuck gateway. The beat file is on `/tmp`. It is not flashed and it is not a credential.
 
 The host test runs the `pidof` condition with stand-in commands. A missing process is started once. A present process is kept, and the stand-in `kill` is not called. No router process was observed.
 
@@ -56,7 +62,7 @@ Sessions expire eight hours after they are issued (`S90_TTL` is 28800). Nothing 
 
 ## Storage
 
-No file is added on the device. The 400000-byte budget and the 20000-byte reserve are unchanged. A later gateway binary still has to pass that comparison before `cfgmtd`.
+The beat file is created at runtime under `/tmp`. It is not part of the flash archive and it holds no credential. The 400000-byte budget and the 20000-byte reserve are unchanged as limits. `service.sh` is stored twice, and the gateway binary grows by the beat function. That growth was not remeasured on a router. A later gateway binary still has to pass that comparison before `cfgmtd`.
 
 ## BZ.6.6.118 checks required before a behavior change
 
@@ -71,6 +77,10 @@ Record `cat /etc/version`, the `utr-gateway-lan` pid, and that HTTPS is on `192.
 5. Kill `utr-gateway-lan` without a reboot. Record the old pid, the new pid, and the seconds until port 8443 accepts again. The tracked loop sleeps five seconds and also runs the guard, so the device interval can be longer than five seconds.
 6. Hold a silent connection and do not kill the process. Across two loop periods, record that the pid stays the same. Run `watchdog90.sh restart` only when interrupting the dashboard is acceptable for that trial, and record the new pid. If it is not run, write "operator restart not run."
 7. During the held connection, record one forwarded LAN probe separately from the dashboard result. Name the interface. Management availability and forwarding are two results.
-8. Confirm `auth-token` and `auth-secret` are still mode `0600`. Confirm the storage projection still fits in 400000 bytes with the 20000-byte reserve. This change adds no archive bytes. Do not invent a new projection; compare it with the previous hardware record if one is taken.
+8. Confirm `auth-token` and `auth-secret` are still mode `0600`. Confirm the storage projection still fits in 400000 bytes with the 20000-byte reserve. The beat file is not in the archive. `service.sh` is stored twice and the gateway binary grows by the beat function. Do not invent a new projection; compare it with the previous hardware record before `cfgmtd`.
+9. With no client connected, read `/tmp/utr-gateway-lan.beat` twice, at least ten seconds apart. The integer must change, and the gateway pid must stay the same. That is the proof that `accept` wakes. If the integer does not change, the backstop stays disarmed and this check does not pass.
+10. After that idle proof, hold a silent TLS connection. Record whether the pid is still the same at 30 seconds and whether a new pid appears only after the beat has stayed still. A kill before 90 seconds of an unchanged beat, or a kill while the beat is still changing, means the backstop can hit a healthy gateway. Do not merge if that happens.
+11. One normal login, then the dashboard. The pid must be the same before and after. If the login itself replaces the pid, 90 seconds is too short on this CPU and the change must not merge.
+12. Repeat the manual kill of `utr-gateway-lan` from check 5 after the beat file exists. Record the old pid, the new pid, and that the new process is not killed on the next loop period while its beat is changing.
 
-A green host workflow is not these checks. Behavior that changes the gateway, the lockout, or session handling stays unmerged until they are recorded. Idle expiry stays a separate later change.
+A green host workflow is not these checks. This accept-timeout and stall-backstop behavior stays unmerged until they are recorded. Idle expiry stays a separate later change.

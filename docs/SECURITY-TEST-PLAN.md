@@ -146,15 +146,15 @@ Still required before this regression case can be called fully revalidated:
 
 ### REG-AUTH-AVAILABILITY
 
-Status: open as a management-interface limit. No behavior change in the change that added this case. Not a routing outage and not an authentication bypass. Not run on a router.
+Status: open as a management-interface limit. The accept-loop beat is a later host-simulated behavior change. Not a routing outage and not an authentication bypass. Not run on a router. Do not merge that behavior before the BZ.6.6.118 checks in `docs/AUTH-AVAILABILITY.md` are recorded.
 
 Host evidence, not a device result:
 
-- Positive: after the lockout window, the correct password succeeds, and a cookie issued before the window still looks up during it. A dead `utr-gateway-lan` pid is started by the `pidof` condition.
-- Negative: five failures reject the correct password until the window passes, including when the failures and the correct password are treated as different clients. The session functions take no client address.
-- Failure-mode: a plain TCP read with the empty `SIGALRM` handler returns and the same process serves the next client. A zero receive timeout does not; that stand-in is killed. A live pid is not replaced by the five-second loop.
+- Positive: after the lockout window, the correct password succeeds, and a cookie issued before the window still looks up during it. A dead `utr-gateway-lan` pid is started by the `pidof` condition. A one-second listening-socket receive timeout returns, and the same process accepts the next client. A beat that keeps changing does not kill the gateway.
+- Negative: five failures reject the correct password until the window passes, including when the failures and the correct password are treated as different clients. The session functions take no client address. A zero listening-socket timeout does not end `accept`. A missing beat, a beat that never changes, a symlink, two pids, or a different `comm` does not kill.
+- Failure-mode: a plain TCP read with the empty `SIGALRM` handler returns and the same process serves the next client. A zero receive timeout does not; that stand-in is killed. `pidof` alone still does not replace a live pid. After the beat has changed, a value that stays still for 90 seconds kills that one pid, and the next pid is not killed while its beat is new. A beat path that is a directory or an unwritable parent does not leave a file a later sample would treat as fresh.
 
-`python3 tools/test-avail90.py` is that host evidence. `python3 tools/test-session90.py` remains the hash and cookie suite. The design and the BZ.6.6.118 checklist are in `docs/AUTH-AVAILABILITY.md`. Those checks were not run. Idle session timeout is not part of this case.
+`python3 tools/test-avail90.py` and `python3 tools/test-avail-beat.py` are that host evidence. `python3 tools/test-session90.py` remains the hash and cookie suite. The design and the BZ.6.6.118 checklist are in `docs/AUTH-AVAILABILITY.md`. Those checks were not run. Idle session timeout is not part of this case.
 
 ## Release hardware that is not a regression case
 
