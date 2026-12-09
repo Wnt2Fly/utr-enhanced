@@ -68,6 +68,16 @@ def audit_credential_consumers():
                 continue
             text = path.read_text(errors='replace')
             if 'auth-token' in text and 'Authorization: Basic' in text:
+                # The PR 23 workstation script presents the stored verifier as
+                # Basic and requires HTTP 401. That is the rejection check, not
+                # a login. The exception is this one repository path. A file
+                # with the same basename anywhere else still fails this audit.
+                if str(path.relative_to(ROOT)) == 'tools/pr23-lan-auth.sh':
+                    require(
+                        'require_code "$CODE" 401 basic_token' in text,
+                        'tools/pr23-lan-auth.sh no longer requires the stored verifier to be rejected',
+                    )
+                    continue
                 offenders.append(str(path.relative_to(ROOT)))
     require(not offenders, 'auth-token is still a Basic credential in ' + ', '.join(offenders))
     require('test ! -e /tmp/utr90-removed' not in stock, 'a fixed removal path is still a precondition')
