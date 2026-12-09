@@ -41,7 +41,7 @@ cleanup(){
 }
 trap cleanup EXIT
 trap 'exit 130' INT TERM HUP
-log 'UTR Enhanced 0.9 Public Beta 3 local integration test'
+log 'UTR Enhanced 0.9 Beta 4 (not a published release) local integration test'
 log "UTC $(date -u +%FT%TZ) | mode $MODE"
 ssh -o BatchMode=yes utr 'test "$(id -u)" = 0' >/dev/null 2>&1 || { log 'FAIL passwordless root SSH'; exit 1; }
 log 'PASS passwordless root SSH'; PASS=$((PASS+1))
@@ -74,7 +74,7 @@ if (( ! ready )); then
   exit 1
 fi
 log 'PASS certificate and authenticated dashboard'; PASS=$((PASS+1))
-result 'version marker' grep -q '0.9 Beta 3' "$T/body"
+result 'version marker' grep -q '0.9 Beta 4' "$T/body"
 result 'unauthenticated dashboard redirected to login' http 303 "$URL/"
 result 'login page available' http 200 "$URL/login"
 result 'login form present' grep -q 'id="login90"' "$T/body"

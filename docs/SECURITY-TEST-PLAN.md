@@ -164,7 +164,7 @@ These are required before a downloadable release and are also absent from CI.
 
 Status: physical results recorded on the development router, firmware `BZ.6.6.118`. They are not the host simulation. Historical WAN IPv6 SSH exposure was observed on an earlier development configuration where native IPv6 firewall configuration was missing. Cause and attribution remain undetermined. These results did not reproduce it. `REG-WAN-SSH-BOOT` stays open. Polling cannot exclude short windows.
 
-The bundle was the earlier RC4 dashboard runtime plus `lcd-recover40.sh`. The service started. `verify_web` then failed because that page still contained `9.0 release candidate RC4`. The check still requires `0.9 Beta 3`.
+The bundle was the earlier RC4 dashboard runtime plus `lcd-recover40.sh`. The service started. `verify_web` then failed because that page still contained `9.0 release candidate RC4`. The check still requires `0.9 Beta 4`.
 
 Recorded before that failure: certificate-verified HTTPS returned 303 when unauthenticated, authenticated HTTPS returned 200, both firewall guards exited 0, native IPv4 and IPv6 configuration entries were unchanged, all seven native `ip6tables.*` entries were still present, and native and Enhanced firewall rules were both present.
 

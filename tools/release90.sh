@@ -17,7 +17,7 @@ gzip -t "$OUT/v05/utr-web.gz"
 python3 - "$OUT" <<'PYVERSION'
 import gzip,sys,pathlib
 b=gzip.decompress((pathlib.Path(sys.argv[1])/'v05/utr-web.gz').read_bytes())
-assert b'0.9 Beta 3' in b and b'about91' in b, 'Expected 0.9 Beta 3 with About section'
+assert b'0.9 Beta 4' in b and b'about91' in b, 'Expected 0.9 Beta 4 with About section'
 PYVERSION
 for f in "$OUT/service.sh" "$OUT/v05/"*.sh; do sh -n "$f"; done
 python3 - "$OUT" <<'PY'

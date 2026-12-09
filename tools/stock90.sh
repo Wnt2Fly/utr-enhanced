@@ -101,7 +101,7 @@ test "$code" = 200
  [[ "$page" =~ ^/tmp/utr90-page\.[A-Za-z0-9]+$ ]] || fail 'Unexpected dashboard page path'
  scp -q -O "$TARGET:$page" "$S/page" || { r "rm -f '$page'" || true; fail 'Could not copy the dashboard page'; }
  r "rm -f '$page'" || fail 'Could not remove the dashboard page from the router'
- grep -q '0.9 Beta 3' "$S/page"
+ grep -q '0.9 Beta 4' "$S/page"
  r 'netstat -lnt | grep -q "192.168.29.1:8443" && netstat -lnt | grep -q "127.0.0.1:8080"' || fail 'Application listeners are not both bound'
  echo 'PASS certificate-verified HTTPS, loopback dashboard, and listener bindings'
 }
