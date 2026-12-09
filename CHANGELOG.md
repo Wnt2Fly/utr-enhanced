@@ -18,7 +18,8 @@ This prerelease packages the corrected stock installer, the loopback `auth-secre
 
 ### Changed
 
-- The gateway link is `-fno-stack-protector -fno-builtin -fPIE -pie -Wl,-z,now` with the musl interpreter. `-Wl,-z,lazy` is absent, and stack protection stays off. `tools/test-gateway-link90.py` checks that source line. These flags are the ones in commit `20314caa`, built as candidate run `48192459319` and run on the router as the combined candidate. This commit does not include the HMAC bounds change or the authorized_keys reconciler, so a binary built from this commit alone is not that validated gateway. It does not close `REG-WAN-SSH-BOOT`.
+- `service.sh` and `apply.sh` reconcile authorized_keys only when the union of the persistent and runtime lines changes. A matching union leaves the runtime file in place. That reconciler passed on BZ.6.6.118. A native writer that does not take the lock can still change the runtime file between the compare and the replace. This does not close `REG-WAN-SSH-BOOT`.
+- The gateway link is `-fno-stack-protector -fno-builtin -fPIE -pie -Wl,-z,now` with the musl interpreter. `-Wl,-z,lazy` is absent, and stack protection stays off. `tools/test-gateway-link90.py` checks that source line. These flags are the ones in commit `20314caa`, built as candidate run `48192459319` and run on the router as the combined candidate. It does not close `REG-WAN-SSH-BOOT`.
 - The application storage budget used by the current stock installer, the developer installer, and the dashboard save is 400,000 bytes, with a 20,000-byte reserve in the comparison. Older upgrade scripts keep the limits they shipped with.
 - Stock removal keeps each removed tree in its own directory. A failed flash write restores that attempt. Preconditions that used to exit without a sentence now print a reason.
 
@@ -26,6 +27,7 @@ This prerelease packages the corrected stock installer, the loopback `auth-secre
 
 - Stock commit no longer sends the on-disk `p2$` verifier as an HTTPS Basic password. It checks the dashboard on the router through the loopback secret. The browser password remains the private backup's `admin-password` file.
 - The legacy `UTR_V05` chain setup retries a busy xtables lock. `tools/test-v05-firewall.py` is a host simulation. It is not hardware-validated.
+- HMAC and PBKDF2 reject a message or salt longer than their fixed buffers and return a zero digest instead of writing past those buffers. A login password is still at most 100 bytes and the stored salt is still 16 bytes. The bounds gateway passed LAN authentication on BZ.6.6.118. The oversize branches were checked on the host. This does not close `REG-WAN-SSH-BOOT`.
 
 ### Security
 
