@@ -16,6 +16,7 @@ This prerelease packages the corrected stock installer, the loopback `auth-secre
 - Host quality gates for unit tests, ShellCheck, a secret scan, C analysis, sanitizers, and a short HTTP parser fuzz run. A green run is not a router result and does not publish a release.
 - A LAN-only Dropbear listen candidate. It is experimental, undeployed, and not hardware-validated. It does not close `REG-WAN-SSH-BOOT`.
 - `tools/pr23-lan-auth.sh` is a workstation script for the remaining PR 23 LAN authentication checks. Running it is not authorized by adding the file. A host run of `tools/test-pr23-lan-auth.py` is not a router result, and it does not close `REG-WAN-SSH-BOOT`.
+- `tools/pr26-pie-gateway.sh` and `tools/pr27-bind-now.sh` are workstation scripts for the separate PIE and immediate-binding gateway swaps. They share `tools/hw-gateway-swap.sh`. Running them is not authorized by adding the files. A host run of `tools/test-hw-gateway-swap.py` is not a router result, and it does not close `REG-WAN-SSH-BOOT`.
 
 ### Changed
 
