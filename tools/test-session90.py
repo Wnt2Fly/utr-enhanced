@@ -371,4 +371,52 @@ int main(void){
  return 0;}
 '''
   self._run_session(body, fast_rounds=True)
+ def test_hmac_pbkdf2_rejects_oversize(self):
+  h=(ROOT/'web/session90.h').read_text()
+  self.assertIn('if(mlen>96)', h)
+  self.assertIn('if(slen>76)', h)
+  digest96='bf2d1062928138b95b7718e5f2cba1092fad6ac9e1d8f1da3ffc2bf392cd31eb'
+  salt76='c7a1cf0826aeeffc4cd3d9c2e7d55bdd21e18c18b7377dc775c0bb4dcb47481b'
+  rfc='120fb6cffcf8b32c43e7225256c4f837a86548c92ccc35480805987cb70be17b'
+  self.assertEqual(hmac.new(b'key', b'M'*96, hashlib.sha256).hexdigest(), digest96)
+  self.assertEqual(hashlib.pbkdf2_hmac('sha256', b'password', b'S'*76, 1, 32).hex(), salt76)
+  self.assertEqual(hashlib.pbkdf2_hmac('sha256', b'password', b'salt', 1, 32).hex(), rfc)
+  self._run_session(r'''
+static int all_zero(const unsigned char *d){for(int i=0;i<32;i++) if(d[i]) return 0; return 1;}
+static void expect_hex(const unsigned char *d,const char *hex){
+ char got[65]; const char *hd="0123456789abcdef";
+ for(int i=0;i<32;i++){got[2*i]=hd[d[i]>>4];got[2*i+1]=hd[d[i]&15];}
+ got[64]=0; if(strcmp(got,hex)){fprintf(stderr,"got %s\nwant %s\n",got,hex); assert(0);} }
+int main(void){
+ assert(S90_ROUNDS==100000);
+ unsigned char msg[96], salt[76], out[32], bad[32], one=0x11;
+ memset(msg,'M',96);
+ assert(s90_hmac((const unsigned char *)"key",3,msg,96,out)==1);
+ expect_hex(out,"'''+digest96+r'''");
+ memset(bad,0xa5,32);
+ assert(s90_hmac((const unsigned char *)"key",3,msg,97,bad)==0);
+ assert(all_zero(bad));
+ assert(memcmp(out,bad,32)!=0);
+ memset(bad,0xa5,32);
+ assert(s90_hmac(&one,1,&one,97,bad)==0);
+ assert(all_zero(bad));
+ memset(bad,0xa5,32);
+ assert(s90_hmac(&one,1,&one,0xffffffffu,bad)==0);
+ assert(all_zero(bad));
+ memset(salt,'S',76);
+ assert(s90_pbkdf2((const unsigned char *)"password",8,salt,76,1,out)==1);
+ expect_hex(out,"'''+salt76+r'''");
+ memset(bad,0xa5,32);
+ assert(s90_pbkdf2((const unsigned char *)"password",8,salt,77,1,bad)==0);
+ assert(all_zero(bad));
+ memset(bad,0xa5,32);
+ assert(s90_pbkdf2(&one,1,&one,77,1,bad)==0);
+ assert(all_zero(bad));
+ memset(bad,0xa5,32);
+ assert(s90_pbkdf2(&one,1,&one,0xffffffffu,1,bad)==0);
+ assert(all_zero(bad));
+ assert(s90_pbkdf2((const unsigned char *)"password",8,(const unsigned char *)"salt",4,1,out)==1);
+ expect_hex(out,"'''+rfc+r'''");
+ return 0;}
+''')
 if __name__=='__main__':unittest.main(verbosity=2)
