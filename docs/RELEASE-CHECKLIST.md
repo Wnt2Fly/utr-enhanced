@@ -33,7 +33,7 @@ Do not mark these passed because the workflow is green. There is no device and n
 
 | Check | Why it is not a CI result |
 |---|---|
-| Fresh installation, upgrade, rollback, reboot | Needs a router, flash, and a private backup. |
+| Fresh installation, removal then fresh installation, reboot | Needs a router, flash, and a private backup. There is no in-place upgrade. |
 | WAN isolation, including boot | Needs an upstream probe. `tools/wan93.ps1` is a steady-state snapshot and does not measure boot. |
 | `REG-WAN-SSH-BOOT` | An open historical finding. Cause and attribution remain undetermined. No disclosure process is underway. Not reproduced on the current hardware-tested configuration. Polling cannot exclude short windows. Current-tree statement: `docs/WAN-BOOT-SSH.md`. Older commits are unchanged. |
 | `REG-SSH-LAN-CANDIDATE` | Experimental and undeployed. Does not retire `REG-WAN-SSH-BOOT`. Procedure: `docs/SSH-LAN-CANDIDATE.md`. |
@@ -53,7 +53,7 @@ All of the following are required. Leave the box open in the release notes when 
 - [ ] CI on the release commit is green, and the ShellCheck baseline was not raised to hide a finding.
 - [ ] `tools/audit-beta.py` was read by a person, including images, deleted files, and unreachable objects. Exposed credentials were rotated.
 - [ ] Fresh installation on a separate stock standard UTR: `install.sh check`, `trial`, `commit`. Do not factory-reset the development router for this.
-- [ ] Upgrade from the previous supported install, with rollback of a forced failure.
+- [ ] Migration from the previous stock-owned install by removal, then fresh installation: `install.sh remove --confirm-remove`, then `check`, `trial`, and `commit`. There is no in-place upgrade. The new trial does not copy the previous settings file, password, or certificate. A developer installation is not this path.
 - [ ] Reboot, then LAN HTTPS, native LCD, and both firewall families.
 - [ ] Owned removal and reboot on that stock device, confirming native management exposure is understood before the device is put on an untrusted uplink.
 - [ ] WAN isolation from a host that is not on `br-lan` and not inside Teleport or another VPN. IPv4 and IPv6, TCP 22, 8080, and 8443, steady state and boot. Do not open ports to test them.
@@ -74,8 +74,10 @@ UTR Enhanced 0.9 Public Beta 2 is the development baseline for `BZ.6.6.118` on o
 
 ## Distribution
 
-CLI only. See the README for SSH setup, check, trial, commit, and owned removal. The runtime is a separate, allowlisted export. Do not distribute it before licensing and provenance clearance. No compiler is required to install a prebuilt runtime. macOS compatibility is intended, not tested. Portable upgrade and repair are not implemented. Never use the fresh installer on a developer installation.
+CLI only. See the README for SSH setup, check, trial, commit, and owned removal. The runtime is a separate, allowlisted export. Do not distribute it before licensing and provenance clearance. No compiler is required to install a prebuilt runtime. macOS compatibility is intended, not tested. Portable upgrade and repair are not implemented. The supported move from a stock-owned install is removal, then fresh installation. Never use the fresh installer on a developer installation.
 
 ## Recovery
 
 Use local LAN access and a verified SSH host key. Keep the private backup offline. If a trial fails, do not save or reboot until reviewing the owned removal instructions. Never restore another router's configuration. Do not upgrade official firmware with custom rendering active. Restore the native LCD first.
+
+A failed `commit` restores `system.cfg` and removes the cron marker written for that commit. A failed owned `remove` puts that installation back and restores `system.cfg`. That is the installer's own flash-write failure handling. It is not a fault-injection hook and it is not an upgrade rollback. `tools/test-stock90-commit.py` covers those two failures in simulation. It is not a router result. A power loss during `cfgmtd`, a readback mismatch after a write that already succeeded, and the dashboard Save action are not that recovery.
