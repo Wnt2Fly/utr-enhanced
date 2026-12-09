@@ -154,10 +154,10 @@ static void s90_sha256(const unsigned char *msg,unsigned int len,unsigned char o
  s90_block(h,blk);
  for(int i=0;i<8;i++){out[i*4]=(unsigned char)(h[i]>>24);out[i*4+1]=(unsigned char)(h[i]>>16);out[i*4+2]=(unsigned char)(h[i]>>8);out[i*4+3]=(unsigned char)h[i];}
 }
-static void s90_hmac(const unsigned char *key,unsigned int klen,const unsigned char *msg,unsigned int mlen,unsigned char out[32]){
+static int s90_hmac(const unsigned char *key,unsigned int klen,const unsigned char *msg,unsigned int mlen,unsigned char out[32]){
  unsigned char k[64],buf[160],inner[32];
- if(klen>64){s90_sha256(key,klen,k);klen=32;}
- else {for(unsigned int i=0;i<klen;i++)k[i]=key[i];}
+ if(mlen>96){for(int i=0;i<32;i++)out[i]=0;return 0;} /* buf[160] holds a 64-byte pad plus the message */
+ if(klen>64){s90_sha256(key,klen,k);klen=32;} else {for(unsigned int i=0;i<klen;i++)k[i]=key[i];}
  for(unsigned int i=klen;i<64;i++)k[i]=0;
  for(unsigned int i=0;i<64;i++)buf[i]=k[i]^0x36;
  for(unsigned int i=0;i<mlen;i++)buf[64+i]=msg[i];
@@ -165,16 +165,16 @@ static void s90_hmac(const unsigned char *key,unsigned int klen,const unsigned c
  for(unsigned int i=0;i<64;i++)buf[i]=k[i]^0x5c;
  for(unsigned int i=0;i<32;i++)buf[64+i]=inner[i];
  s90_sha256(buf,96,out);
-}
-static void s90_pbkdf2(const unsigned char *pw,unsigned int plen,const unsigned char *salt,unsigned int slen,unsigned int rounds,unsigned char out[32]){
+ return 1;}
+static int s90_pbkdf2(const unsigned char *pw,unsigned int plen,const unsigned char *salt,unsigned int slen,unsigned int rounds,unsigned char out[32]){
  unsigned char msg[80],u[32],t[32];
+ if(slen>76){for(int i=0;i<32;i++)out[i]=0;return 0;} /* msg[80] holds the salt plus a 4-byte index */
  for(unsigned int i=0;i<slen;i++)msg[i]=salt[i];
  msg[slen]=0;msg[slen+1]=0;msg[slen+2]=0;msg[slen+3]=1;
- s90_hmac(pw,plen,msg,slen+4,u);
+ if(!s90_hmac(pw,plen,msg,slen+4,u)){for(int i=0;i<32;i++)out[i]=0;return 0;}
  for(int i=0;i<32;i++)t[i]=u[i];
- for(unsigned int c=1;c<rounds;c++){s90_hmac(pw,plen,u,32,u);for(int i=0;i<32;i++)t[i]^=u[i];}
- for(int i=0;i<32;i++)out[i]=t[i];
-}
+ for(unsigned int c=1;c<rounds;c++){if(!s90_hmac(pw,plen,u,32,u)){for(int i=0;i<32;i++)out[i]=0;return 0;}for(int i=0;i<32;i++)t[i]^=u[i];}
+ for(int i=0;i<32;i++){out[i]=t[i];} return 1;}
 static int s90_hexval(char c){if(c>='0'&&c<='9')return c-'0';if(c>='a'&&c<='f')return c-'a'+10;return -1;}
 static int s90_is_tagged(const char *b,int n,char a,char d){if(n!=100||b[0]!=a||b[1]!=d||b[2]!='$'||b[35]!='$')return 0;for(int i=3;i<35;i++)if(s90_hexval(b[i])<0)return 0;for(int i=36;i<100;i++)if(s90_hexval(b[i])<0)return 0;return 1;}
 static int s90_is_s1(const char *b,int n){return s90_is_tagged(b,n,'s','1');}
@@ -195,7 +195,7 @@ static int s90_mint_p2(const char *token,int n,char line[100]){
  unsigned char salt[16],dig[32]; char hex[]="0123456789abcdef";
  if(n<1||n>100)return 0; int f=open("/dev/urandom",0); if(f<0)return 0;
  int got=0; while(got<16){int r=read(f,salt+got,16-got); if(r<=0){close(f);return 0;} got+=r;} close(f);
- s90_pbkdf2((const unsigned char *)token,(unsigned)n,salt,16,S90_ROUNDS,dig);
+ if(!s90_pbkdf2((const unsigned char *)token,(unsigned)n,salt,16,S90_ROUNDS,dig)){return 0;}
  line[0]='p';line[1]='2';line[2]='$';
  for(int i=0;i<16;i++){line[3+2*i]=hex[salt[i]>>4];line[4+2*i]=hex[salt[i]&15];}
  line[35]='$';
@@ -247,8 +247,8 @@ static int s90_presented_ok(const char *v,int n){
   if(n==s90_verifier_len&&s90_equal(v,s90_verifier,(unsigned)n))return 0;
   unsigned char salt[16],dig[32];
   for(int i=0;i<16;i++){int hi=s90_hexval(s90_verifier[3+2*i]),lo=s90_hexval(s90_verifier[4+2*i]);if(hi<0||lo<0)return 0;salt[i]=(unsigned char)((hi<<4)|lo);}
-  if(s90_is_p2(s90_verifier,s90_verifier_len))s90_pbkdf2((const unsigned char *)v,(unsigned)n,salt,16,S90_ROUNDS,dig);
-  else {unsigned char msg[128];for(int i=0;i<16;i++)msg[i]=salt[i];for(int i=0;i<n;i++)msg[16+i]=(unsigned char)v[i];s90_sha256(msg,16+(unsigned)n,dig);}
+  if(s90_is_p2(s90_verifier,s90_verifier_len)){if(!s90_pbkdf2((const unsigned char *)v,(unsigned)n,salt,16,S90_ROUNDS,dig))return 0;}
+  else {unsigned char msg[128];if((unsigned)n>sizeof msg-16)return 0;for(int i=0;i<16;i++)msg[i]=salt[i];for(int i=0;i<n;i++)msg[16+i]=(unsigned char)v[i];s90_sha256(msg,16+(unsigned)n,dig);}
   return s90_digest_ok(v,n,dig);
  }
  return n==s90_verifier_len&&s90_equal(v,s90_verifier,(unsigned)n);
