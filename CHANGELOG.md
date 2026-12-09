@@ -18,6 +18,7 @@ This prerelease packages the corrected stock installer, the loopback `auth-secre
 
 ### Changed
 
+- The gateway link is `-fno-stack-protector -fno-builtin -fPIE -pie -Wl,-z,now` with the musl interpreter. `-Wl,-z,lazy` is absent, and stack protection stays off. `tools/test-gateway-link90.py` checks that source line. These flags are the ones in commit `20314caa`, built as candidate run `48192459319` and run on the router as the combined candidate. This commit does not include the HMAC bounds change or the authorized_keys reconciler, so a binary built from this commit alone is not that validated gateway. It does not close `REG-WAN-SSH-BOOT`.
 - The application storage budget used by the current stock installer, the developer installer, and the dashboard save is 400,000 bytes, with a 20,000-byte reserve in the comparison. Older upgrade scripts keep the limits they shipped with.
 - Stock removal keeps each removed tree in its own directory. A failed flash write restores that attempt. Preconditions that used to exit without a sentence now print a reason.
 
