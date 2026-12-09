@@ -89,7 +89,7 @@ def compliant_members():
         "GLIBC-VERSION-NOTE.md",
         "musl-COPYRIGHT.txt",
         "openssl-1.1-LICENSE.txt",
-        "FIRMWARE-LIBRARIES.md",
+        "resident-libraries.md",
     )
     for name in names:
         members["utr-enhanced-candidate/licenses/" + name] = (licenses / name).read_bytes()

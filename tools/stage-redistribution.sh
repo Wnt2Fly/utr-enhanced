@@ -46,7 +46,7 @@ libgcc-copyright.txt
 GLIBC-VERSION-NOTE.md
 musl-COPYRIGHT.txt
 openssl-1.1-LICENSE.txt
-FIRMWARE-LIBRARIES.md
+resident-libraries.md
 NOTICES
 
 git -C "$ROOT" archive --format=tar.gz --prefix=utr-enhanced-source/ \
